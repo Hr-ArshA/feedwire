@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Loader2, RefreshCw, Search } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,9 +33,18 @@ const {
 } = useReader();
 
 const { t } = useI18n();
+const route = useRoute();
 
 const search = ref(null);
+const searchInputText = ref(state.value.query);
 let searchTimer = null;
+
+watch(
+  () => state.value.query,
+  (value) => {
+    if (searchInputText.value !== value) searchInputText.value = value;
+  }
+);
 
 const modes = [
   { id: 'hybrid', label: 'mode.hybrid' },
@@ -54,12 +63,13 @@ const shortcuts = [
 
 function onSearchInput(event) {
   const value = event.target.value;
+  searchInputText.value = value;
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => setQuery(value.trim()), 250);
 }
 
 function clearSearch() {
-  if (search.value) search.value.$el.value = '';
+  searchInputText.value = '';
   clearTimeout(searchTimer);
   setQuery('');
 }
@@ -132,6 +142,15 @@ function onKeydown(event) {
 onMounted(async () => {
   window.addEventListener('keydown', onKeydown);
   loadOpenMode();
+  const initialQuery = String(route.query.q ?? '').trim();
+  const initialView = String(route.query.view ?? '').trim();
+  if (['all', 'unread', 'favorite', 'readlater'].includes(initialView)) {
+    state.value.view = { kind: initialView, feedId: null };
+  }
+  if (initialQuery) {
+    state.value.query = initialQuery;
+    searchInputText.value = initialQuery;
+  }
   try {
     await loadFeeds();
   } catch (error) {
@@ -209,15 +228,16 @@ onBeforeUnmount(() => {
             class="relative flex min-w-0 flex-1 basis-full items-center sm:basis-auto sm:flex-none"
           >
             <Search
-              class="pointer-events-none absolute left-3 size-3.5 text-muted-foreground"
+              class="pointer-events-none absolute start-3 size-3.5 text-muted-foreground"
               aria-hidden="true"
             />
             <Input
               ref="search"
+              v-model="searchInputText"
               type="search"
               :aria-label="t('reader.searchItems')"
               :placeholder="`${t('reader.searchItems')}  ( / )`"
-              class="pl-9 sm:w-[220px] focus-visible:sm:w-[280px]"
+              class="ps-9 sm:w-[220px] focus-visible:sm:w-[280px]"
               @input="onSearchInput"
               @keydown.esc="clearSearch"
             />

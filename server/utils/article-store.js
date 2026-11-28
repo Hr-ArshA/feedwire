@@ -186,6 +186,7 @@ export async function getArticle(
               content_partial = false,
               content_error = NULL,
               content_fetched_at = NULL,
+              content_fetch_started_at = NULL,
               content_embedding = NULL,
               content_embedding_model = NULL,
               resolved_link = CASE WHEN resolved_link_error IS NULL THEN resolved_link ELSE NULL END,
@@ -198,12 +199,13 @@ export async function getArticle(
 
   // Single-flight: only the first request for a story downloads it; everyone
   // else waits for that download instead of hammering the origin site.
+  // `content_fetch_started_at` expires after 90s so a crashed request never
+  // locks the story for a full hour.
   const lock = await query(
-    `UPDATE items SET content_fetched_at = now()
+    `UPDATE items SET content_fetch_started_at = now()
       WHERE id = $1
-        AND (content_fetched_at IS NULL
-             OR (content_html IS NULL
-                 AND content_fetched_at < now() - interval '1 hour'))
+        AND (content_fetch_started_at IS NULL
+             OR content_fetch_started_at < now() - interval '90 seconds')
       RETURNING id`,
     [itemId]
   );
@@ -240,6 +242,7 @@ export async function getArticle(
           SET content_html = $2,
               content_text = $3,
               content_fetched_at = now(),
+              content_fetch_started_at = NULL,
               content_error = NULL,
               content_partial = false,
               resolved_link = COALESCE(resolved_link, $4)
@@ -259,7 +262,8 @@ export async function getArticle(
                 content_text = $3,
                 content_partial = true,
                 content_error = $4,
-                content_fetched_at = now()
+                content_fetched_at = now(),
+                content_fetch_started_at = NULL
           WHERE id = $1`,
         [itemId, preview.html, preview.text, message]
       );
@@ -271,6 +275,7 @@ export async function getArticle(
       `UPDATE items
           SET content_error = $2,
               content_fetched_at = now(),
+              content_fetch_started_at = NULL,
               content_partial = false,
               resolved_link_error = CASE
                 WHEN resolved_link IS NULL AND $3::boolean THEN $2

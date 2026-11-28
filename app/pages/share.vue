@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Check, Link2, Rss, Search } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -24,6 +24,23 @@ const looksLikeFeed = computed(() =>
 );
 
 const url = ref(shared.value);
+watch(shared, (value) => {
+  url.value = value;
+  added.value = false;
+  error.value = null;
+});
+const safeExternalUrl = computed(() => {
+  const raw = url.value.trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      ? parsed.toString()
+      : null;
+  } catch {
+    return null;
+  }
+});
 const busy = ref(false);
 const added = ref(false);
 const error = ref(null);
@@ -89,8 +106,8 @@ async function add() {
             <NuxtLink to="/login">Sign in to add this feed</NuxtLink>
           </Button>
         </template>
-        <Button v-if="url" variant="ghost" as-child>
-          <a :href="url" target="_blank" rel="noopener noreferrer">
+        <Button v-if="safeExternalUrl" variant="ghost" as-child>
+          <a :href="safeExternalUrl" target="_blank" rel="noopener noreferrer">
             <Link2 />
             Open link
           </a>

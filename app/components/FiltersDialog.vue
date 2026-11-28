@@ -26,6 +26,7 @@ const props = defineProps({
 const { state, publicMode, setView, setOpenMode, setCategory } = useReader(
   props.readerKey
 );
+const { t, locale } = useI18n();
 
 const topicQuery = ref('');
 
@@ -38,11 +39,12 @@ const visibleCategories = computed(() => {
   );
 });
 
-const views = [
-  { id: 'all', label: 'All' },
-  { id: 'unread', label: 'Unread' },
-  { id: 'favorite', label: 'Favorites' },
-];
+const views = computed(() => [
+  { id: 'all', label: t('view.allItems') },
+  { id: 'unread', label: t('view.unread') },
+  { id: 'favorite', label: t('view.favorites') },
+  { id: 'readlater', label: t('view.readLater') },
+]);
 
 const isFiltered = computed(
   () =>
@@ -57,10 +59,10 @@ const isFiltered = computed(
     <DialogTrigger as-child>
       <Button variant="outline" :class="cn('justify-start', props.class)">
         <SlidersHorizontal />
-        Filters
+        {{ t('filters.title') }}
         <span
           v-if="isFiltered"
-          class="ml-auto size-1.5 rounded-full bg-primary"
+          class="ms-auto size-1.5 rounded-full bg-primary"
           aria-hidden="true"
         />
       </Button>
@@ -68,9 +70,9 @@ const isFiltered = computed(
 
     <DialogContent>
       <DialogHeader>
-        <DialogTitle>Filters</DialogTitle>
+        <DialogTitle>{{ t('filters.title') }}</DialogTitle>
         <DialogDescription>
-          Choose which stories to show and where they open.
+          {{ t('filters.description') }}
         </DialogDescription>
       </DialogHeader>
 
@@ -79,13 +81,13 @@ const isFiltered = computed(
           <p
             class="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase"
           >
-            Show
+            {{ t('filters.show') }}
           </p>
           <ToggleGroup
             :model-value="state.view.kind"
             type="single"
             class="w-full"
-            aria-label="Which stories to show"
+            :aria-label="t('filters.show')"
             @update:model-value="(value) => value && setView(value)"
           >
             <ToggleGroupItem
@@ -103,24 +105,24 @@ const isFiltered = computed(
           <p
             class="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase"
           >
-            Topics
+            {{ t('sidebar.topics') }}
           </p>
           <div class="relative flex items-center">
             <Search
-              class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
+              class="pointer-events-none absolute start-2.5 size-3.5 text-muted-foreground"
               aria-hidden="true"
             />
             <Input
               v-model="topicQuery"
               type="search"
-              placeholder="Search topics"
-              aria-label="Search topics"
-              class="h-8 pl-8 text-sm"
+              :placeholder="t('sidebar.searchTopics')"
+              :aria-label="t('sidebar.searchTopics')"
+              class="h-8 ps-8 text-sm"
             />
           </div>
 
           <ScrollArea class="max-h-52">
-            <div class="flex flex-wrap gap-1.5 pr-2">
+            <div class="flex flex-wrap gap-1.5 pe-2">
               <button
                 type="button"
                 :aria-pressed="!state.category"
@@ -135,14 +137,14 @@ const isFiltered = computed(
                 @click="setCategory(null)"
               >
                 <span class="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-                All topics
+                {{ t('view.allTopics') }}
               </button>
 
               <button
                 v-for="category in visibleCategories"
                 :key="category.id"
                 type="button"
-                :title="category.fa"
+                :title="locale === 'fa' ? category.label : category.fa"
                 :aria-pressed="state.category === category.id"
                 :class="
                   cn(
@@ -158,7 +160,7 @@ const isFiltered = computed(
                   :class="cn('size-1.5 rounded-full', categoryDot(category.id))"
                   aria-hidden="true"
                 />
-                {{ category.label }}
+                {{ locale === 'fa' ? (category.fa || category.label) : category.label }}
                 <span class="tabular-nums opacity-60">{{ category.count }}</span>
               </button>
             </div>
@@ -168,7 +170,7 @@ const isFiltered = computed(
             v-if="!visibleCategories.length"
             class="text-xs text-muted-foreground"
           >
-            No topics match your search.
+            {{ t('sidebar.noTopicsMatch') }}
           </p>
         </div>
 
@@ -176,20 +178,20 @@ const isFiltered = computed(
           <p
             class="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase"
           >
-            Open stories in
+            {{ t('filters.openIn') }}
           </p>
           <ToggleGroup
             :model-value="state.openMode"
             type="single"
             class="w-full"
-            aria-label="Where to open stories"
+            :aria-label="t('filters.openIn')"
             @update:model-value="(value) => value && setOpenMode(value)"
           >
             <ToggleGroupItem value="internal" class="flex-1">
-              Read here
+              {{ t('filters.readHere') }}
             </ToggleGroupItem>
             <ToggleGroupItem value="external" class="flex-1">
-              Original site
+              {{ t('filters.originalSite') }}
             </ToggleGroupItem>
           </ToggleGroup>
         </div>
@@ -197,7 +199,7 @@ const isFiltered = computed(
 
       <DialogFooter>
         <DialogClose as-child>
-          <Button variant="outline" class="w-full sm:w-auto">Done</Button>
+          <Button variant="outline" class="w-full sm:w-auto">{{ t('action.done') }}</Button>
         </DialogClose>
       </DialogFooter>
     </DialogContent>

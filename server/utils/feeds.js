@@ -132,15 +132,15 @@ export async function unsubscribe(userId, feedId) {
           AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = f.id)`,
       [feedId]
     );
-    await cacheDel(`user:${userId}:feeds`);
+    await cacheDel(`user:${userId}:feeds`, `user:${userId}:categories`);
   }
   return rowCount > 0;
 }
 
 /* ---------------------------------------------------------------- refresh */
 
-export async function saveItems(feedId, items) {
-  if (!items.length) return 0;
+async function insertItems(feedId, items) {
+  if (!items.length) return [];
 
   const guids = items.map((item) => item.guid);
   const titles = items.map((item) => item.title);
@@ -153,7 +153,7 @@ export async function saveItems(feedId, items) {
     normalizeText(`${item.title} ${item.summary ?? ''}`).slice(0, 4000)
   );
 
-  const { rowCount } = await query(
+  const { rows } = await query(
     `INSERT INTO items
        (feed_id, guid, title, link, author, summary, comments_url, published_at, search_text)
      SELECT $1, t.guid, t.title, t.link, t.author, t.summary, t.comments_url,
@@ -162,10 +162,16 @@ export async function saveItems(feedId, items) {
          $2::text[], $3::text[], $4::text[], $5::text[], $6::text[],
          $7::text[], $8::timestamptz[], $9::text[]
        ) AS t(guid, title, link, author, summary, comments_url, published_at, search_text)
-     ON CONFLICT (feed_id, guid) DO NOTHING`,
+     ON CONFLICT (feed_id, guid) DO NOTHING
+     RETURNING id`,
     [feedId, guids, titles, links, authors, summaries, comments, published, searchTexts]
   );
-  return rowCount;
+  return rows.map((row) => Number(row.id));
+}
+
+export async function saveItems(feedId, items) {
+  const ids = await insertItems(feedId, items);
+  return ids.length;
 }
 
 export async function refreshFeed(feedId, { force = false } = {}) {
@@ -199,10 +205,8 @@ export async function refreshFeed(feedId, { force = false } = {}) {
 
   try {
     const parsed = await fetchFeed(feed.url);
-    const inserted = await saveItems(feedId, parsed.items);
-    if (inserted > 0) {
-      enqueueJob('push', { feedId }).catch(() => {});
-    }
+    const insertedIds = await insertItems(feedId, parsed.items);
+    const inserted = insertedIds.length;
     await query(
       `UPDATE feeds
           SET title = COALESCE(NULLIF($2, ''), title),
@@ -214,7 +218,14 @@ export async function refreshFeed(feedId, { force = false } = {}) {
         WHERE id = $1`,
       [feedId, parsed.title ?? '', parsed.siteUrl ?? null]
     );
-    await cacheDel(`feed:${feedId}`, 'categories:global');
+    if (inserted > 0) {
+      enqueueJob('push', { feedId, itemIds: insertedIds.slice(0, 5) }).catch(() => {});
+      await Promise.all([
+        cacheDelPattern('user:*:feeds'),
+        cacheDelPattern('user:*:categories'),
+      ]);
+    }
+    await cacheDel(`feed:${feedId}`, 'categories:global', 'categories:public');
     return { inserted, skipped: false, title: parsed.title, error: null };
   } catch (error) {
     await query(
@@ -235,11 +246,19 @@ export async function refreshUserFeeds(userId) {
       ORDER BY f.created_at`,
     [userId]
   );
-  const results = [];
-  for (const feed of rows) {
-    const result = await refreshFeed(feed.id);
-    results.push({ id: feed.id, title: result.title ?? feed.title, ...result });
-  }
+  const results = new Array(rows.length);
+  let cursor = 0;
+  const concurrency = Math.min(4, rows.length);
+  const worker = async () => {
+    while (cursor < rows.length) {
+      const idx = cursor;
+      cursor += 1;
+      const feed = rows[idx];
+      const result = await refreshFeed(feed.id);
+      results[idx] = { id: feed.id, title: result.title ?? feed.title, ...result };
+    }
+  };
+  await Promise.all(Array.from({ length: concurrency }, worker));
   return results;
 }
 
@@ -411,34 +430,64 @@ async function keywordSearch(scope, text) {
   return rows.map(mapRow);
 }
 
-async function semanticSearch(scope, text) {
-  const vector = await embedQuery(text);
-  const { pb } = scope;
+async function semanticSearch(makeScope, text) {
+  let vector;
+  try {
+    vector = await embedQuery(text);
+  } catch {
+    throw createError({
+      statusCode: 503,
+      statusMessage: 'Semantic search model is not ready yet',
+      data: { error: 'Semantic search model is not ready yet' },
+    });
+  }
   const values = Array.from(vector, (value) => Number(value));
-  const limitParam = pb.add(SEARCH_POOL);
 
-  // With pgvector present the HNSW index answers the query; otherwise fall
-  // back to a linear dot-product scan over the real[] columns.
+  // With pgvector present, run two separate single-column HNSW queries (one
+  // per vector column) and merge by max score so the planner uses HNSW indexes.
   if (vectorEnabled()) {
-    const vecParam = pb.add(`[${values.join(',')}]`);
-    const sql = `
-    SELECT ${ITEM_COLUMNS}, ${scope.columns},
-           GREATEST(
-             COALESCE(1 - (i.embedding_vec <=> ${vecParam}::vector), -1),
-             COALESCE(1 - (i.content_embedding_vec <=> ${vecParam}::vector), -1)
-           ) AS score
-      FROM items i
-      JOIN feeds f ON f.id = i.feed_id
-      ${scope.join}
-     WHERE ${scope.where}
-       AND (i.embedding_vec IS NOT NULL OR i.content_embedding_vec IS NOT NULL)
-     ORDER BY score DESC
-     LIMIT ${limitParam}`;
-    const { rows } = await query(sql, pb.values);
-    return rows.map(mapRow);
+    const runCol = async (col) => {
+      const scope = makeScope();
+      const { pb } = scope;
+      const vecParam = pb.add(`[${values.join(',')}]`);
+      const limitParam = pb.add(SEARCH_POOL);
+      const sql = `
+        SELECT ${ITEM_COLUMNS}, ${scope.columns},
+               (1 - (i.${col} <=> ${vecParam}::vector)) AS score
+          FROM items i
+          JOIN feeds f ON f.id = i.feed_id
+          ${scope.join}
+         WHERE ${scope.where}
+           AND i.${col} IS NOT NULL
+         ORDER BY i.${col} <=> ${vecParam}::vector
+         LIMIT ${limitParam}`;
+      const { rows } = await query(sql, pb.values);
+      return rows;
+    };
+
+    const [headlineRows, bodyRows] = await Promise.all([
+      runCol('embedding_vec'),
+      runCol('content_embedding_vec'),
+    ]);
+
+    const merged = new Map();
+    for (const row of [...headlineRows, ...bodyRows]) {
+      const id = Number(row.id);
+      const existing = merged.get(id);
+      if (!existing || Number(row.score) > Number(existing.score)) {
+        merged.set(id, row);
+      }
+    }
+    return [...merged.values()]
+      .sort((a, b) => Number(b.score) - Number(a.score))
+      .slice(0, SEARCH_POOL)
+      .map(mapRow);
   }
 
+  const scope = makeScope();
+  const { pb } = scope;
   const vecParam = pb.add(values);
+  const limitParam = pb.add(SEARCH_POOL);
   const sql = `
     SELECT ${ITEM_COLUMNS}, ${scope.columns},
            GREATEST(
@@ -480,11 +529,11 @@ async function searchItems({ userId, feedId, filter, q, mode, category, tag, lim
   if (mode === 'keyword') {
     merged = await keywordSearch(makeScope(), q);
   } else if (mode === 'semantic') {
-    merged = await semanticSearch(makeScope(), q);
+    merged = await semanticSearch(makeScope, q);
   } else {
     const [keyword, semantic] = await Promise.all([
       keywordSearch(makeScope(), q).catch(() => []),
-      semanticSearch(makeScope(), q).catch(() => []),
+      semanticSearch(makeScope, q).catch(() => []),
     ]);
     merged = reciprocalRankFusion([keyword, semantic]);
   }
@@ -663,11 +712,35 @@ export async function getCategoryCounts(userId) {
 
 /* ------------------------------------------------------------ user state */
 
+export async function assertItemReadable(itemId, userId = null) {
+  const { rowCount } = await query(
+    `SELECT 1
+       FROM items i
+       JOIN feeds f ON f.id = i.feed_id
+      WHERE i.id = $1
+        AND (
+          f.is_public = true
+          OR ($2::uuid IS NOT NULL AND EXISTS (
+                SELECT 1 FROM subscriptions s
+                 WHERE s.feed_id = i.feed_id AND s.user_id = $2::uuid))
+        )`,
+    [itemId, userId ?? null]
+  );
+  if (!rowCount) {
+    throw createError({
+      statusCode: 404,
+      statusMessage: 'Story not found',
+      data: { error: 'Story not found' },
+    });
+  }
+}
+
 export async function updateItemState(
   userId,
   itemId,
   { isRead, isFavorite, isReadLater }
 ) {
+  await assertItemReadable(itemId, userId);
   const { rows } = await query(
     `INSERT INTO user_items (user_id, item_id, is_read, is_favorite, is_read_later)
      VALUES ($1, $2, COALESCE($3::boolean, false), COALESCE($4::boolean, false),

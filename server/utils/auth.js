@@ -31,14 +31,40 @@ export function hashToken(token) {
   return createHash('sha256').update(token).digest('hex');
 }
 
-function cookieOptions() {
+function isSecureRequest(event) {
+  const forwardedProto = String(
+    event?.node?.req?.headers?.['x-forwarded-proto'] ?? ''
+  )
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (forwardedProto === 'https') return true;
+  if (event?.node?.req?.socket?.encrypted) return true;
+  try {
+    const siteUrl = String(useRuntimeConfig().public?.siteUrl ?? '');
+    return siteUrl.startsWith('https://');
+  } catch {
+    return false;
+  }
+}
+
+function cookieOptions(event) {
   return {
     httpOnly: true,
     sameSite: 'lax',
     path: '/',
-    secure: process.env.NODE_ENV === 'production',
+    secure: isSecureRequest(event),
     maxAge: SESSION_DAYS * 24 * 60 * 60,
   };
+}
+
+function clearSessionCookie(event) {
+  deleteCookie(event, SESSION_COOKIE, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    secure: isSecureRequest(event),
+  });
 }
 
 export async function createSession(event, userId) {
@@ -52,7 +78,7 @@ export async function createSession(event, userId) {
     [userId, tokenHash, event.node.req.headers['user-agent'] ?? null, expiresAt]
   );
 
-  setCookie(event, SESSION_COOKIE, token, cookieOptions());
+  setCookie(event, SESSION_COOKIE, token, cookieOptions(event));
   await cacheSet(
     `sess:${tokenHash}`,
     { userId },
@@ -170,7 +196,7 @@ export async function revokeOtherSessions(
   );
   await cacheDel(...rows.map((row) => `sess:${row.token_hash}`));
   if (includeCurrent) {
-    deleteCookie(event, SESSION_COOKIE, { path: '/' });
+    clearSessionCookie(event);
   }
   return { revoked: rows.length };
 }
@@ -208,7 +234,7 @@ export async function destroySession(event) {
     );
     await cacheDel(`sess:${tokenHash}`);
   }
-  deleteCookie(event, SESSION_COOKIE, { path: '/' });
+  clearSessionCookie(event);
 }
 
 async function getUserById(id) {

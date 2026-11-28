@@ -1,5 +1,5 @@
 import { requireUser } from '../../utils/auth.js';
-import { enforceRateLimit } from '../../utils/limits.js';
+import { clientKey, enforceRateLimit } from '../../utils/limits.js';
 
 /**
  * Everything this account owns, as one JSON file: profile, subscriptions,
@@ -8,7 +8,7 @@ import { enforceRateLimit } from '../../utils/limits.js';
  */
 export default defineEventHandler(async (event) => {
   const user = await requireUser(event);
-  await enforceRateLimit(event, 'account-export', 10, 3600);
+  await enforceRateLimit(event, 'account-export', 10, 3600, clientKey(event, user));
 
   const [profile, subscriptions, items, sessions] = await Promise.all([
     query(

@@ -1,5 +1,8 @@
 import { lookup } from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import { isIP } from 'node:net';
+import zlib from 'node:zlib';
 
 const MAX_REDIRECTS = 5;
 
@@ -13,7 +16,7 @@ function blocked(message) {
 
 function isPrivateIPv4(ip) {
   const parts = ip.split('.').map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part))) {
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
     return true;
   }
   const [a, b] = parts;
@@ -28,27 +31,94 @@ function isPrivateIPv4(ip) {
   return false;
 }
 
-function isPrivateIp(ip) {
+function parseIPv6Groups(ip) {
+  const clean = ip.toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
+  const halves = clean.split('::');
+  if (halves.length > 2) return null;
+
+  const parseSide = (part) => {
+    if (!part) return [];
+    const tokens = part.split(':');
+    const out = [];
+    for (let i = 0; i < tokens.length; i += 1) {
+      const token = tokens[i];
+      if (token.includes('.')) {
+        if (i !== tokens.length - 1) return null;
+        const octets = token.split('.').map(Number);
+        if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+          return null;
+        }
+        out.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
+      } else {
+        if (!/^[0-9a-f]{1,4}$/.test(token)) return null;
+        out.push(parseInt(token, 16));
+      }
+    }
+    return out;
+  };
+
+  const left = parseSide(halves[0]);
+  if (!left) return null;
+  if (halves.length === 1) return left.length === 8 ? left : null;
+
+  const right = parseSide(halves[1]);
+  if (!right) return null;
+  const missing = 8 - left.length - right.length;
+  if (missing < 1) return null;
+  return [...left, ...Array(missing).fill(0), ...right];
+}
+
+function groupsToIPv4(hi, lo) {
+  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+}
+
+export function isPrivateIp(ip) {
   const version = isIP(ip);
   if (version === 4) return isPrivateIPv4(ip);
   if (version !== 6) return true;
 
-  const value = ip.toLowerCase().replace(/^\[|\]$/g, '');
-  if (value === '::' || value === '::1') return true;
-  if (/^f[cd][0-9a-f]{2}:/.test(value)) return true; // unique local fc00::/7
-  if (/^fe[89ab][0-9a-f]:/.test(value)) return true; // link-local fe80::/10
+  const groups = parseIPv6Groups(ip);
+  if (!groups) return true;
 
-  const mapped = value.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return isPrivateIPv4(mapped[1]);
+  const allZeroPrefix = groups.slice(0, 6).every((g) => g === 0);
+  // :: (unspecified) and ::1 (loopback)
+  if (allZeroPrefix && groups[6] === 0 && (groups[7] === 0 || groups[7] === 1)) {
+    return true;
+  }
+  // IPv4-compatible ::/96 and IPv4-mapped ::ffff:0:0/96 (both dotted and hex)
+  if (
+    (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) ||
+    allZeroPrefix
+  ) {
+    return isPrivateIPv4(groupsToIPv4(groups[6], groups[7]));
+  }
+  // NAT64 64:ff9b::/96 and 64:ff9b:1::/48
+  if (groups[0] === 0x0064 && (groups[1] === 0xff9b || groups[1] === 0xff9b)) {
+    return isPrivateIPv4(groupsToIPv4(groups[6], groups[7]));
+  }
+  // Discard-only 100::/64
+  if (groups[0] === 0x0100 && groups[1] === 0 && groups[2] === 0 && groups[3] === 0) {
+    return true;
+  }
+  // 2001:db8::/32 documentation, 2001:10::/28 ORCHID
+  if (groups[0] === 0x2001 && (groups[1] === 0x0db8 || (groups[1] & 0xfff0) === 0x0010)) {
+    return true;
+  }
+  // Unique local fc00::/7
+  if ((groups[0] & 0xfe00) === 0xfc00) return true;
+  // Link-local fe80::/10 and deprecated site-local fec0::/10
+  if ((groups[0] & 0xffc0) === 0xfe80 || (groups[0] & 0xffc0) === 0xfec0) return true;
+  // Multicast ff00::/8
+  if ((groups[0] & 0xff00) === 0xff00) return true;
   return false;
 }
 
 /**
  * Rejects anything that could reach the host machine or the local network.
- * DNS is resolved here and every returned address is checked, which stops the
- * obvious `http://127.0.0.1` / `http://169.254.169.254` tricks.
+ * DNS is resolved here and every returned address is checked, returning both
+ * the parsed URL and the validated IP records so the caller can pin the IP.
  */
-export async function assertPublicUrl(raw) {
+async function resolvePublicTarget(raw) {
   let url;
   try {
     url = new URL(String(raw));
@@ -62,9 +132,10 @@ export async function assertPublicUrl(raw) {
   const host = url.hostname.replace(/^\[|\]$/g, '');
   if (!host) throw blocked('URL has no host');
 
-  if (isIP(host)) {
+  const ipVersion = isIP(host);
+  if (ipVersion) {
     if (isPrivateIp(host)) throw blocked('That address is not allowed');
-    return url;
+    return { url, records: [{ address: host, family: ipVersion }] };
   }
 
   let records;
@@ -77,33 +148,117 @@ export async function assertPublicUrl(raw) {
   if (records.some((record) => isPrivateIp(record.address))) {
     throw blocked('That address is not allowed');
   }
+  return { url, records };
+}
+
+export async function assertPublicUrl(raw) {
+  const { url } = await resolvePublicTarget(raw);
   return url;
 }
 
-async function readCapped(response, maxBytes) {
-  if (!response.body) return Buffer.alloc(0);
-  const reader = response.body.getReader();
-  const chunks = [];
-  let total = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => {});
-        throw new Error('Response is too large');
-      }
-      chunks.push(Buffer.from(value));
+function pinnedLookup(records) {
+  return (_hostname, opts, cb) => {
+    if (typeof opts === 'function') {
+      return opts(null, records[0].address, records[0].family);
     }
-  } finally {
-    reader.releaseLock?.();
+    if (opts?.all) {
+      return cb(null, records);
+    }
+    return cb(null, records[0].address, records[0].family);
+  };
+}
+
+function decodeStream(res) {
+  const encoding = String(res.headers['content-encoding'] ?? '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (encoding === 'gzip' || encoding === 'x-gzip') return res.pipe(zlib.createGunzip());
+  if (encoding === 'deflate') return res.pipe(zlib.createInflate());
+  if (encoding === 'br') return res.pipe(zlib.createBrotliDecompress());
+  if (encoding === 'zstd' && typeof zlib.createZstdDecompress === 'function') {
+    return res.pipe(zlib.createZstdDecompress());
   }
-  return Buffer.concat(chunks);
+  return res;
+}
+
+function requestPinned(url, records, { method, headers, body, maxBytes, signal }) {
+  const transport = url.protocol === 'https:' ? https : http;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+
+    const req = transport.request(
+      url,
+      {
+        method,
+        headers,
+        lookup: pinnedLookup(records),
+        signal,
+      },
+      (res) => {
+        const status = res.statusCode ?? 500;
+        if (status >= 300 && status < 400) {
+          res.resume();
+          if (settled) return;
+          settled = true;
+          resolve({
+            status,
+            headers: res.headers,
+            buffer: Buffer.alloc(0),
+          });
+          return;
+        }
+
+        const declared = Number(res.headers['content-length'] ?? 0);
+        if (declared > maxBytes) {
+          res.destroy();
+          return fail(new Error('Response is too large'));
+        }
+
+        const stream = decodeStream(res);
+        const chunks = [];
+        let total = 0;
+
+        stream.on('data', (chunk) => {
+          total += chunk.byteLength;
+          if (total > maxBytes) {
+            stream.destroy();
+            res.destroy();
+            fail(new Error('Response is too large'));
+            return;
+          }
+          chunks.push(chunk);
+        });
+
+        stream.on('end', () => {
+          if (settled) return;
+          settled = true;
+          resolve({
+            status,
+            headers: res.headers,
+            buffer: Buffer.concat(chunks),
+          });
+        });
+
+        stream.on('error', (err) => fail(err));
+        res.on('error', (err) => fail(err));
+      }
+    );
+
+    req.on('error', (err) => fail(err));
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
 }
 
 /**
- * fetch() with a URL allow-list check on every hop, a byte cap and a timeout.
+ * HTTP(S) fetch with IP pinning (blocks DNS rebinding), allow-list check on
+ * every redirect hop, a byte cap and a timeout.
  */
 export async function safeFetch(rawUrl, options = {}) {
   const {
@@ -116,11 +271,9 @@ export async function safeFetch(rawUrl, options = {}) {
     headers: extraHeaders = {},
   } = options;
 
-  let current = await assertPublicUrl(rawUrl);
+  let target = await resolvePublicTarget(rawUrl);
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    // A plain AbortController is used instead of AbortSignal.timeout(): some
-    // CDNs (Google Storage, for one) answer the latter with a spurious 403.
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -131,14 +284,20 @@ export async function safeFetch(rawUrl, options = {}) {
     try {
       let response;
       try {
-        response = await fetch(current, {
+        response = await requestPinned(target.url, target.records, {
           method,
-          ...(body !== undefined ? { body } : {}),
-          redirect: 'manual',
+          body,
+          maxBytes,
           signal: controller.signal,
-          headers: { accept, 'user-agent': userAgent, ...extraHeaders },
+          headers: {
+            accept,
+            'accept-encoding': 'gzip, deflate, br',
+            'user-agent': userAgent,
+            ...extraHeaders,
+          },
         });
       } catch (error) {
+        if (error?.message === 'Response is too large') throw error;
         throw new Error(
           timedOut
             ? 'Request timed out'
@@ -147,29 +306,28 @@ export async function safeFetch(rawUrl, options = {}) {
       }
 
       if (response.status >= 300 && response.status < 400) {
-        const location = response.headers.get('location');
+        const location = response.headers.location;
         if (!location) {
-          return { status: response.status, buffer: Buffer.alloc(0), contentType: '', finalUrl: current.toString() };
+          return {
+            status: response.status,
+            buffer: Buffer.alloc(0),
+            contentType: '',
+            finalUrl: target.url.toString(),
+          };
         }
-        current = await assertPublicUrl(new URL(location, current).toString());
+        const nextUrl = new URL(
+          Array.isArray(location) ? location[0] : location,
+          target.url
+        ).toString();
+        target = await resolvePublicTarget(nextUrl);
         continue;
-      }
-
-      const declared = Number(response.headers.get('content-length') ?? 0);
-      if (declared > maxBytes) throw new Error('Response is too large');
-
-      let buffer;
-      try {
-        buffer = await readCapped(response, maxBytes);
-      } catch (error) {
-        throw new Error(timedOut ? 'Request timed out' : error.message);
       }
 
       return {
         status: response.status,
-        buffer,
-        contentType: response.headers.get('content-type') ?? '',
-        finalUrl: current.toString(),
+        buffer: response.buffer,
+        contentType: String(response.headers['content-type'] ?? ''),
+        finalUrl: target.url.toString(),
       };
     } finally {
       clearTimeout(timer);

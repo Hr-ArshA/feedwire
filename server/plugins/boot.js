@@ -9,12 +9,19 @@ import { getArticle } from '../utils/article-store.js';
 import { translateItem } from '../utils/translate.js';
 
 function registerJobs() {
-  registerJobHandler('push', async ({ feedId }) => {
-    const { rows } = await query(
-      `SELECT id, title FROM items WHERE feed_id = $1
-        ORDER BY fetched_at DESC, id DESC LIMIT 5`,
-      [feedId]
-    );
+  registerJobHandler('push', async ({ feedId, itemIds }) => {
+    const { rows } = Array.isArray(itemIds) && itemIds.length
+      ? await query(
+          `SELECT id, title FROM items
+            WHERE feed_id = $1 AND id = ANY($2::bigint[])
+            ORDER BY fetched_at DESC, id DESC LIMIT 5`,
+          [feedId, itemIds]
+        )
+      : await query(
+          `SELECT id, title FROM items WHERE feed_id = $1
+            ORDER BY fetched_at DESC, id DESC LIMIT 1`,
+          [feedId]
+        );
     await notifyFeedSubscribers(feedId, rows);
   });
   registerJobHandler('content', async ({ itemId }) => {

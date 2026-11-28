@@ -817,7 +817,7 @@ onBeforeUnmount(() => {
               <Button
                 variant="ghost"
                 size="sm"
-                class="ml-auto"
+                class="ms-auto"
                 :disabled="busyTool === 'repair-links'"
                 @click="runMaintenance('repair-links')"
               >
@@ -966,7 +966,7 @@ onBeforeUnmount(() => {
               <span v-if="entry.target" class="truncate text-xs text-muted-foreground">
                 {{ entry.target }}
               </span>
-              <span class="ml-auto shrink-0 text-xs text-muted-foreground">
+              <span class="ms-auto shrink-0 text-xs text-muted-foreground">
                 {{ formatDateTime(entry.createdAt) }}
               </span>
             </li>
@@ -984,7 +984,7 @@ onBeforeUnmount(() => {
       <TabsContent value="users" class="space-y-4">
         <div class="relative flex items-center">
           <Search
-            class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
+            class="pointer-events-none absolute start-2.5 size-3.5 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
@@ -992,7 +992,7 @@ onBeforeUnmount(() => {
             type="search"
             placeholder="Search accounts by email or name"
             aria-label="Search accounts"
-            class="h-9 pl-8 text-sm"
+            class="h-9 ps-8 text-sm"
           />
         </div>
 
@@ -1120,7 +1120,7 @@ onBeforeUnmount(() => {
 
         <div class="relative flex items-center">
           <Search
-            class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
+            class="pointer-events-none absolute start-2.5 size-3.5 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
@@ -1128,7 +1128,7 @@ onBeforeUnmount(() => {
             type="search"
             placeholder="Search feeds by title or URL"
             aria-label="Search feeds"
-            class="h-9 pl-8 text-sm"
+            class="h-9 ps-8 text-sm"
           />
         </div>
 
@@ -1136,7 +1136,7 @@ onBeforeUnmount(() => {
           <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
             <h2 class="text-sm font-semibold">
               Shared feeds
-              <span class="ml-1 text-muted-foreground tabular-nums">({{ feeds.length }})</span>
+              <span class="ms-1 text-muted-foreground tabular-nums">({{ feeds.length }})</span>
             </h2>
             <div class="flex flex-wrap gap-2">
               <Button
@@ -1269,7 +1269,7 @@ onBeforeUnmount(() => {
 
           <div class="relative flex items-center border-b px-4 py-3">
             <Search
-              class="pointer-events-none absolute left-6 size-3.5 text-muted-foreground"
+              class="pointer-events-none absolute start-6 size-3.5 text-muted-foreground"
               aria-hidden="true"
             />
             <Input
@@ -1277,7 +1277,7 @@ onBeforeUnmount(() => {
               type="search"
               placeholder="Search failures by title or message"
               aria-label="Search failures"
-              class="h-9 pl-8 text-sm"
+              class="h-9 ps-8 text-sm"
             />
           </div>
 
@@ -1363,7 +1363,7 @@ onBeforeUnmount(() => {
 
           <div class="relative flex items-center border-b px-4 py-3">
             <Search
-              class="pointer-events-none absolute left-6 size-3.5 text-muted-foreground"
+              class="pointer-events-none absolute start-6 size-3.5 text-muted-foreground"
               aria-hidden="true"
             />
             <Input
@@ -1371,7 +1371,7 @@ onBeforeUnmount(() => {
               type="search"
               placeholder="Search translations by story title"
               aria-label="Search translations"
-              class="h-9 pl-8 text-sm"
+              class="h-9 ps-8 text-sm"
             />
           </div>
 
@@ -1614,7 +1614,7 @@ onBeforeUnmount(() => {
                   <span v-if="entry.target" class="text-xs text-muted-foreground">
                     {{ entry.target }}
                   </span>
-                  <span class="ml-auto shrink-0 text-xs text-muted-foreground">
+                  <span class="ms-auto shrink-0 text-xs text-muted-foreground">
                     {{ formatDateTime(entry.createdAt) }}
                   </span>
                 </div>

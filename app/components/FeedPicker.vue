@@ -18,6 +18,7 @@ const props = defineProps({
 });
 
 const { state, setView } = useReader();
+const { t } = useI18n();
 
 const open = ref(false);
 const query = ref('');
@@ -33,7 +34,7 @@ const current = computed(() => {
 });
 
 const label = computed(
-  () => current.value?.title || (current.value ? hostOf(current.value.url) : 'All feeds')
+  () => current.value?.title || (current.value ? hostOf(current.value.url) : t('view.allFeeds'))
 );
 
 const filteredFeeds = computed(() => {
@@ -83,16 +84,16 @@ watch(open, (value) => {
       >
         <div class="relative flex items-center">
           <Search
-            class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
+            class="pointer-events-none absolute start-2.5 size-3.5 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
             ref="searchInput"
             v-model="query"
             type="search"
-            placeholder="Search feeds"
-            aria-label="Search feeds"
-            class="h-8 pl-8 text-sm"
+            :placeholder="t('sidebar.searchFeeds')"
+            :aria-label="t('sidebar.searchFeeds')"
+            class="h-8 ps-8 text-sm"
           />
         </div>
       </div>
@@ -101,7 +102,7 @@ watch(open, (value) => {
         :class="state.view.kind === 'all' && 'bg-accent text-accent-foreground'"
         @select="setView('all')"
       >
-        <span class="flex-1 truncate">All feeds</span>
+        <span class="flex-1 truncate">{{ t('view.allFeeds') }}</span>
         <Badge variant="secondary" class="px-1.5 text-[11px] tabular-nums">
           {{ state.stats.total }}
         </Badge>
@@ -136,14 +137,14 @@ watch(open, (value) => {
         v-if="state.feeds.length && !filteredFeeds.length"
         class="px-2 py-3 text-xs text-muted-foreground"
       >
-        No feeds match your search.
+        {{ t('sidebar.noFeedsMatch') }}
       </p>
 
       <p
         v-if="!state.feeds.length"
         class="px-2 py-3 text-xs text-muted-foreground"
       >
-        No feeds yet — add one first.
+        {{ t('sidebar.noFeedsYet') }}
       </p>
     </DropdownMenuContent>
   </DropdownMenu>

@@ -1,6 +1,6 @@
-import { getSessionUser } from '../../../utils/auth.js';
+import { requireUser } from '../../../utils/auth.js';
 import { getArticle } from '../../../utils/article-store.js';
-import { enforceRateLimit } from '../../../utils/limits.js';
+import { clientKey, enforceRateLimit } from '../../../utils/limits.js';
 
 /**
  * Re-downloads a story, ignoring the cached failure or partial preview. Used by
@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const user = await getSessionUser(event);
-  await enforceRateLimit(event, 'content-refresh', 20, 600);
-  return getArticle(itemId, user?.id ?? null, { force: true });
+  const user = await requireUser(event);
+  await enforceRateLimit(event, 'content-refresh', 20, 600, clientKey(event, user));
+  return getArticle(itemId, user.id, { force: true });
 });

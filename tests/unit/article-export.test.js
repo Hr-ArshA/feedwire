@@ -2,6 +2,7 @@
 import {
   buildExport,
   buildTranslationExport,
+  externalizeImages,
   htmlToMarkdown,
   htmlToText,
   isExportFormat,
@@ -56,6 +57,13 @@ describe('article export', () => {
 
   it('slugifies titles for filenames', () => {
     expect(slugify('Hello, World!')).toBe('hello-world');
+  });
+
+  it('escapes HTML quotes when externalizing proxied image URLs', () => {
+    const input = `<img src="/api/proxy/image?u=${encodeURIComponent('https://example.com/a.jpg" onerror="alert(1)')}">`;
+    const out = externalizeImages(input);
+    expect(out).not.toContain('" onerror=');
+    expect(out).toContain('&quot;');
   });
 });
 

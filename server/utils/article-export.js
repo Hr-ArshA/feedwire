@@ -20,7 +20,18 @@ export function externalizeImages(html) {
     /\/api\/proxy\/image\?u=([^"'\s>]+)/g,
     (match, encoded) => {
       try {
-        return decodeURIComponent(encoded);
+        const decoded = decodeURIComponent(encoded);
+        const parsed = new URL(decoded);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          return match;
+        }
+        return parsed
+          .toString()
+          .replace(/&/g, '&amp;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
       } catch {
         return match;
       }

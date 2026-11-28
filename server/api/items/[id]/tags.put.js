@@ -1,6 +1,6 @@
 import { requireUser } from '../../../utils/auth.js';
-import { setItemTags } from '../../../utils/feeds.js';
-import { enforceRateLimit } from '../../../utils/limits.js';
+import { assertItemReadable, setItemTags } from '../../../utils/feeds.js';
+import { clientKey, enforceRateLimit } from '../../../utils/limits.js';
 
 export default defineEventHandler(async (event) => {
   const user = await requireUser(event);
@@ -8,7 +8,8 @@ export default defineEventHandler(async (event) => {
   if (!Number.isInteger(itemId) || itemId <= 0) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid item id', data: { error: 'Invalid item id' } });
   }
-  await enforceRateLimit(event, 'tags', 120, 300);
+  await enforceRateLimit(event, 'tags', 120, 300, clientKey(event, user));
+  await assertItemReadable(itemId, user.id);
   const body = (await readBody(event)) ?? {};
   const tags = await setItemTags(user.id, itemId, body.tags ?? []);
   return { tags };

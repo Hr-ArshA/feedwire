@@ -29,23 +29,22 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const existing = await query('SELECT 1 FROM users WHERE email = $1', [email]);
-  if (existing.rowCount) {
+  const passwordHash = await hashPassword(password);
+  const { rows } = await query(
+    `INSERT INTO users (email, password_hash, display_name)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (email) DO NOTHING
+     RETURNING id, email, display_name, role`,
+    [email, passwordHash, displayName || email.split('@')[0]]
+  );
+  const user = rows[0];
+  if (!user) {
     throw createError({
       statusCode: 409,
       statusMessage: 'That email is already registered',
       data: { error: 'That email is already registered' },
     });
   }
-
-  const passwordHash = await hashPassword(password);
-  const { rows } = await query(
-    `INSERT INTO users (email, password_hash, display_name)
-     VALUES ($1, $2, $3)
-     RETURNING id, email, display_name, role`,
-    [email, passwordHash, displayName || email.split('@')[0]]
-  );
-  const user = rows[0];
 
   // Every new account starts with the public feed so the reader is never empty.
   const publicFeed = await ensurePublicFeed();

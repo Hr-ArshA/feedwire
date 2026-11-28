@@ -4,12 +4,17 @@ const { Pool } = pg;
 
 let pool = null;
 let schemaPromise = null;
+let schemaReady = false;
+
+export function isSchemaReady() {
+  return schemaReady;
+}
 
 export function getPool() {
   if (!pool) {
     const config = useRuntimeConfig();
     pool = new Pool({
-      connectionString: config.databaseUrl,
+      connectionString: process.env.NUXT_DATABASE_URL || process.env.DATABASE_URL || config.databaseUrl,
       max: 10,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
@@ -126,6 +131,7 @@ const SCHEMA = `
   ALTER TABLE items ADD COLUMN IF NOT EXISTS content_html text;
   ALTER TABLE items ADD COLUMN IF NOT EXISTS content_text text;
   ALTER TABLE items ADD COLUMN IF NOT EXISTS content_fetched_at timestamptz;
+  ALTER TABLE items ADD COLUMN IF NOT EXISTS content_fetch_started_at timestamptz;
   ALTER TABLE items ADD COLUMN IF NOT EXISTS content_error text;
   ALTER TABLE items ADD COLUMN IF NOT EXISTS content_embedding real[];
   ALTER TABLE items ADD COLUMN IF NOT EXISTS content_embedding_model text;
@@ -369,10 +375,15 @@ export function ensureSchema() {
   if (!schemaPromise) {
     schemaPromise = query(SCHEMA)
       .then(() => ensureVectorSchema())
+      .then((res) => {
+        schemaReady = true;
+        return res;
+      })
       .catch((error) => {
-      schemaPromise = null;
-      throw error;
-    });
+        schemaPromise = null;
+        schemaReady = false;
+        throw error;
+      });
   }
   return schemaPromise;
 }

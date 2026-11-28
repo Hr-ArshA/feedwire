@@ -68,7 +68,7 @@ async function submit() {
         size="icon"
         :class="
           cn(
-            'fixed right-4 bottom-20 z-40 size-14 rounded-full shadow-lg shadow-primary/25 sm:hidden',
+            'fixed end-4 bottom-20 z-40 size-14 rounded-full shadow-lg shadow-primary/25 sm:hidden',
             props.class
           )
         "
@@ -95,7 +95,7 @@ async function submit() {
       <form class="flex flex-col gap-3" @submit.prevent="submit">
         <div class="relative flex items-center">
           <Rss
-            class="pointer-events-none absolute left-3 size-3.5 text-muted-foreground"
+            class="pointer-events-none absolute start-3 size-3.5 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
@@ -106,7 +106,7 @@ async function submit() {
             spellcheck="false"
             aria-label="Feed or site URL"
             placeholder="example.com or https://example.com/feed.xml"
-            class="pl-9"
+            class="ps-9"
           />
         </div>
 
@@ -132,7 +132,7 @@ async function submit() {
               :disabled="isSubscribed(feed) || addingUrl === feed.url"
               :class="
                 cn(
-                  'flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40',
+                  'flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-start text-sm outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40',
                   isSubscribed(feed)
                     ? 'border-border bg-muted/50 text-muted-foreground'
                     : 'border-border bg-card hover:border-ring/60 hover:bg-accent'

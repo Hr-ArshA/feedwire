@@ -12,36 +12,40 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     databaseUrl:
+      process.env.NUXT_DATABASE_URL ??
       process.env.DATABASE_URL ??
       'postgres://feedwire:feedwire@localhost:5433/feedwire',
-    redisUrl: process.env.REDIS_URL ?? 'redis://localhost:6380',
-    sessionSecret: process.env.SESSION_SECRET ?? 'dev-only-insecure-secret',
+    redisUrl:
+      process.env.NUXT_REDIS_URL ??
+      process.env.REDIS_URL ??
+      'redis://localhost:6380',
     publicFeedUrl:
-      process.env.PUBLIC_FEED_URL ?? 'https://news.ycombinator.com/rss',
-    adminEmails: process.env.ADMIN_EMAILS ?? '',
-    schedulerEnabled: process.env.SCHEDULER_ENABLED !== 'false',
+      process.env.NUXT_PUBLIC_FEED_URL ??
+      process.env.PUBLIC_FEED_URL ??
+      'https://news.ycombinator.com/rss',
+    adminEmails: process.env.NUXT_ADMIN_EMAILS ?? process.env.ADMIN_EMAILS ?? '',
+    schedulerEnabled:
+      (process.env.NUXT_SCHEDULER_ENABLED ?? process.env.SCHEDULER_ENABLED) !== 'false',
     // Web Push. When unset, a VAPID key pair is generated once and stored in
     // app_settings so subscriptions survive restarts.
-    vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? '',
-    vapidPrivateKey: process.env.VAPID_PRIVATE_KEY ?? '',
-    vapidSubject: process.env.VAPID_SUBJECT ?? '',
+    vapidPublicKey: process.env.NUXT_VAPID_PUBLIC_KEY ?? process.env.VAPID_PUBLIC_KEY ?? '',
+    vapidPrivateKey: process.env.NUXT_VAPID_PRIVATE_KEY ?? process.env.VAPID_PRIVATE_KEY ?? '',
+    vapidSubject: process.env.NUXT_VAPID_SUBJECT ?? process.env.VAPID_SUBJECT ?? '',
     // When set, /api/metrics requires `Authorization: Bearer <token>`.
-    metricsToken: process.env.METRICS_TOKEN ?? '',
+    metricsToken: process.env.NUXT_METRICS_TOKEN ?? process.env.METRICS_TOKEN ?? '',
     // Password reset delivery: with no mail provider bundled, the link is
     // logged server-side. Set RESET_WEBHOOK_URL to POST it to any mail service,
     // and RESET_LINK_IN_RESPONSE=true to hand it back to the browser (dev only).
-    resetWebhookUrl: process.env.RESET_WEBHOOK_URL ?? '',
-    // A reset link may only be handed back to the browser when no mail channel
-    // exists and the deployment is local, or when explicitly opted in.
+    resetWebhookUrl:
+      process.env.NUXT_RESET_WEBHOOK_URL ?? process.env.RESET_WEBHOOK_URL ?? '',
     resetLinkInResponse:
-      process.env.RESET_LINK_IN_RESPONSE === 'true' ||
-      (!process.env.RESET_WEBHOOK_URL &&
-        /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::|\/|$)/i.test(
-          process.env.PUBLIC_SITE_URL ?? 'http://localhost:3000'
-        )),
+      (process.env.NUXT_RESET_LINK_IN_RESPONSE ?? process.env.RESET_LINK_IN_RESPONSE) ===
+      'true',
     public: {
       siteUrl: (
-        process.env.PUBLIC_SITE_URL ?? 'http://localhost:3000'
+        process.env.NUXT_PUBLIC_SITE_URL ??
+        process.env.PUBLIC_SITE_URL ??
+        'http://localhost:3000'
       ).replace(/\/+$/, ''),
     },
   },

@@ -134,7 +134,7 @@ async function add(feed) {
     <div class="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-center">
       <div class="relative flex min-w-0 flex-1 items-center">
         <Search
-          class="pointer-events-none absolute left-3 size-3.5 text-muted-foreground"
+          class="pointer-events-none absolute start-3 size-3.5 text-muted-foreground"
           aria-hidden="true"
         />
         <Input
@@ -143,7 +143,7 @@ async function add(feed) {
           type="search"
           placeholder="Search feeds, topics or sites"
           aria-label="Search feeds"
-          class="pl-9"
+          class="ps-9"
         />
       </div>
       <Button

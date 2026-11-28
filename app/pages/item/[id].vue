@@ -208,7 +208,7 @@ const ogImage = computed(() => {
 });
 
 const proseClasses =
-  'text-[15px] leading-7 text-foreground/90 [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:my-5 [&_blockquote]:border-l-2 [&_blockquote]:border-primary/40 [&_blockquote]:pl-4 [&_blockquote]:text-muted-foreground [&_blockquote]:italic [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.9em] [&_figcaption]:mt-2 [&_figcaption]:text-center [&_figcaption]:text-xs [&_figcaption]:text-muted-foreground [&_figure]:my-5 [&_h1]:mt-7 [&_h1]:mb-3 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mt-7 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-base [&_h3]:font-semibold [&_hr]:my-6 [&_img]:my-5 [&_img]:w-full [&_img]:rounded-lg [&_img]:border [&_li]:my-1 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-3 [&_pre]:my-4 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:text-[13px] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:p-2 [&_th]:border [&_th]:p-2 [&_th]:text-left [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-5';
+  'text-[15px] leading-7 text-foreground/90 [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:my-5 [&_blockquote]:border-s-2 [&_blockquote]:border-primary/40 [&_blockquote]:ps-4 [&_blockquote]:text-muted-foreground [&_blockquote]:italic [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.9em] [&_figcaption]:mt-2 [&_figcaption]:text-center [&_figcaption]:text-xs [&_figcaption]:text-muted-foreground [&_figure]:my-5 [&_h1]:mt-7 [&_h1]:mb-3 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mt-7 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-base [&_h3]:font-semibold [&_hr]:my-6 [&_img]:my-5 [&_img]:w-full [&_img]:rounded-lg [&_img]:border [&_li]:my-1 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:ps-5 [&_p]:my-3 [&_pre]:my-4 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:text-[13px] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:p-2 [&_th]:border [&_th]:p-2 [&_th]:text-start [&_ul]:my-3 [&_ul]:list-disc [&_ul]:ps-5';
 
 function markRead() {
   if (!user.value) return;
@@ -256,8 +256,10 @@ async function toggleLike() {
 
 async function loadExtras() {
   if (!user.value) return;
+  const targetId = itemId.value;
   try {
-    const data = await $fetch(`/api/items/${itemId.value}/extras`);
+    const data = await $fetch(`/api/items/${targetId}/extras`);
+    if (targetId !== itemId.value) return;
     tags.value = data.tags ?? [];
     note.value = data.note ?? '';
     highlights.value = data.highlights ?? [];
@@ -359,35 +361,41 @@ async function loadSummary() {
   if (summaryLoading.value) return;
   summaryOpen.value = true;
   if (summary.value?.summary) return;
+  const targetId = itemId.value;
   summaryLoading.value = true;
   summaryError.value = null;
   try {
-    summary.value = await $fetch(`/api/items/${itemId.value}/summary`, {
+    const res = await $fetch(`/api/items/${targetId}/summary`, {
       method: 'POST',
       body: {},
     });
+    if (targetId !== itemId.value) return;
+    summary.value = res;
   } catch (requestError) {
+    if (targetId !== itemId.value) return;
     summaryError.value =
       requestError?.data?.error ??
       requestError?.message ??
       'Could not summarise this story';
   } finally {
-    summaryLoading.value = false;
+    if (targetId === itemId.value) summaryLoading.value = false;
   }
 }
 
 async function loadRelated() {
   if (relatedLoading.value || related.value.length) return;
+  const targetId = itemId.value;
   relatedLoading.value = true;
   try {
-    const data = await $fetch(`/api/items/${itemId.value}/related`, {
+    const data = await $fetch(`/api/items/${targetId}/related`, {
       query: { limit: 5 },
     });
+    if (targetId !== itemId.value) return;
     related.value = data.items ?? [];
   } catch {
     /* related stories are a bonus, never an error state */
   } finally {
-    relatedLoading.value = false;
+    if (targetId === itemId.value) relatedLoading.value = false;
   }
 }
 
@@ -397,8 +405,9 @@ function listen(target) {
       ? summary.value?.summary
       : article.value?.text || article.value?.summary;
   if (!text) return;
+  const lang = /[\u0600-\u06FF]/.test(text) ? 'fa' : 'en';
   listeningTo.value = target;
-  speech.toggle(text, 'en');
+  speech.toggle(text, lang);
 }
 
 function stopListening() {
@@ -407,10 +416,12 @@ function stopListening() {
 }
 
 async function loadTranslation() {
+  const targetId = itemId.value;
   try {
     const data = await $fetch(
-      `/api/items/${itemId.value}/translation?lang=fa`
+      `/api/items/${targetId}/translation?lang=fa`
     );
+    if (targetId !== itemId.value) return;
     if (data?.translation?.text) translation.value = data.translation;
   } catch {
     /* translation is optional */
@@ -450,22 +461,25 @@ async function translate() {
     return;
   }
 
+  const targetId = itemId.value;
   translating.value = true;
   translateError.value = null;
   try {
-    const data = await $fetch(`/api/items/${itemId.value}/translate`, {
+    const data = await $fetch(`/api/items/${targetId}/translate`, {
       method: 'POST',
       body: { lang: 'fa' },
     });
+    if (targetId !== itemId.value) return;
     translation.value = data.translation;
-    saveLocalTranslation(itemId.value, data.translation).catch(() => {});
+    saveLocalTranslation(targetId, data.translation).catch(() => {});
   } catch (requestError) {
+    if (targetId !== itemId.value) return;
     translateError.value =
       requestError?.data?.error ??
       requestError?.message ??
       'Translation failed';
   } finally {
-    translating.value = false;
+    if (targetId === itemId.value) translating.value = false;
   }
 }
 
@@ -508,9 +522,11 @@ function exportPdf(lang = null) {
 
 async function loadContent() {
   if (contentPending.value) return;
+  const targetId = itemId.value;
   contentPending.value = true;
   try {
-    const data = await $fetch(`/api/items/${itemId.value}/content`);
+    const data = await $fetch(`/api/items/${targetId}/content`);
+    if (targetId !== itemId.value) return;
     fetched.value = data;
     if (data?.stats) stats.value = data.stats;
     if (data?.html) {
@@ -519,28 +535,47 @@ async function loadContent() {
       markRead();
     }
   } catch (requestError) {
+    if (targetId !== itemId.value) return;
     fetchError.value = requestError;
   } finally {
-    contentPending.value = false;
+    if (targetId === itemId.value) contentPending.value = false;
   }
 }
 
-watch(itemId, () => {
+watch(itemId, async (newId) => {
   localArticle.value = null;
+  contentPending.value = false;
+  offline.value = false;
+  tab.value = 'article';
   translation.value = null;
+  translating.value = false;
   translateError.value = null;
+  exportError.value = null;
+  likeError.value = null;
+  highlightError.value = null;
   retryError.value = null;
   stats.value = null;
   summary.value = null;
+  summaryLoading.value = false;
   summaryOpen.value = false;
   summaryError.value = null;
   related.value = [];
+  relatedLoading.value = false;
   tags.value = [];
   note.value = '';
   highlights.value = [];
   isReadLater.value = false;
   stopListening();
   loadExtras();
+  loadRelated();
+  if (import.meta.client) {
+    const local = await getLocalArticle(newId).catch(() => null);
+    if (newId === itemId.value && local?.html && !fetched.value?.html) {
+      localArticle.value = { ...local, content_indexed: true, error: null };
+      translation.value = local.translation ?? null;
+      offline.value = true;
+    }
+  }
 });
 
 // The session resolves asynchronously; load annotations once the reader is
@@ -642,7 +677,7 @@ useHead(() => ({
               name: article.value.feed_title || 'Feedwire',
             },
             publisher: { '@type': 'Organization', name: 'Feedwire' },
-          }),
+          }).replace(/</g, '\\u003c'),
         },
       ]
     : [],
@@ -655,7 +690,7 @@ useHead(() => ({
       <Button variant="ghost" size="sm" as-child>
         <NuxtLink :to="backTo">
           <ArrowLeft />
-          Back
+          {{ t('action.back') }}
         </NuxtLink>
       </Button>
 
@@ -665,13 +700,13 @@ useHead(() => ({
           variant="outline"
           size="sm"
           :disabled="translating"
-          aria-label="Translate to Persian"
+          :aria-label="t('item.translate')"
           @click="translate"
         >
           <Loader2 v-if="translating" class="animate-spin" />
           <Languages v-else />
           <span class="hidden sm:inline">
-            {{ translating ? 'Translating…' : 'Translate' }}
+            {{ translating ? t('item.translating') : t('item.translate') }}
           </span>
         </Button>
 
@@ -680,26 +715,26 @@ useHead(() => ({
           variant="outline"
           size="sm"
           :disabled="summaryLoading"
-          aria-label="Summarise this story"
+          :aria-label="t('item.summary')"
           @click="loadSummary"
         >
           <Loader2 v-if="summaryLoading" class="animate-spin" />
           <Sparkles v-else />
-          <span class="hidden sm:inline">Summary</span>
+          <span class="hidden sm:inline">{{ t('item.summary') }}</span>
         </Button>
 
         <Button
           v-if="mounted && article?.text && speech.supported.value"
           variant="outline"
           size="sm"
-          :aria-label="speech.speaking.value ? 'Pause reading aloud' : 'Listen to this story'"
+          :aria-label="speech.speaking.value ? t('item.pause') : t('item.listen')"
           @click="listen('article')"
         >
           <Pause v-if="speech.speaking.value && !speech.paused.value" />
           <Play v-else-if="speech.paused.value" />
           <Headphones v-else />
           <span class="hidden sm:inline">
-            {{ speech.speaking.value ? 'Pause' : 'Listen' }}
+            {{ speech.speaking.value ? t('item.pause') : t('item.listen') }}
           </span>
         </Button>
 
@@ -736,11 +771,11 @@ useHead(() => ({
               variant="outline"
               size="sm"
               :disabled="!!exporting"
-              aria-label="Export this story"
+              :aria-label="t('item.export')"
             >
               <Download />
               <span class="hidden sm:inline">
-                {{ exporting ? 'Exporting…' : 'Export' }}
+                {{ exporting ? t('item.exporting') : t('item.export') }}
               </span>
             </Button>
           </DropdownMenuTrigger>
@@ -795,10 +830,10 @@ useHead(() => ({
           variant="outline"
           size="sm"
           as-child
-          aria-label="Open the original page"
+          :aria-label="t('item.openOriginal')"
         >
           <a :href="originalLink" target="_blank" rel="noopener noreferrer">
-            <span class="hidden sm:inline">Open original</span>
+            <span class="hidden sm:inline">{{ t('item.openOriginal') }}</span>
             <ExternalLink />
           </a>
         </Button>
@@ -849,7 +884,7 @@ useHead(() => ({
       <header class="border-b px-4 py-4 sm:px-8 sm:py-6">
         <div
           v-if="article"
-          class="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-muted-foreground [&>*+*]:before:mr-2 [&>*+*]:before:text-muted-foreground/50 [&>*+*]:before:content-['·']"
+          class="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-muted-foreground [&>*+*]:before:me-2 [&>*+*]:before:text-muted-foreground/50 [&>*+*]:before:content-['·']"
         >
           <Badge
             v-if="categoryName && categoryName !== 'other'"
@@ -890,6 +925,7 @@ useHead(() => ({
 
         <h1
           v-if="article"
+          dir="auto"
           class="text-xl leading-snug font-bold tracking-tight sm:text-2xl"
         >
           {{ article.title }}
@@ -1073,7 +1109,7 @@ useHead(() => ({
               </p>
             </div>
 
-            <div :class="proseClasses" v-html="article.html" />
+            <div :class="proseClasses" dir="auto" v-html="article.html" />
           </template>
         </TabsContent>
 
@@ -1245,7 +1281,7 @@ useHead(() => ({
             :key="entry.id"
             class="rounded-lg border bg-background p-3"
           >
-            <blockquote class="border-l-2 border-primary/60 pl-3 text-sm italic">
+            <blockquote dir="auto" class="border-s-2 border-primary/60 ps-3 text-sm italic">
               {{ entry.quote }}
             </blockquote>
             <p v-if="entry.note" class="mt-1 text-xs text-muted-foreground">
@@ -1270,7 +1306,7 @@ useHead(() => ({
 
     <section v-if="related.length" class="mt-4 rounded-xl border bg-card">
       <div class="flex items-center justify-between border-b px-4 py-3">
-        <h2 class="text-sm font-semibold">Related stories</h2>
+        <h2 class="text-sm font-semibold">{{ t('item.related') }}</h2>
         <Badge variant="secondary">by similarity</Badge>
       </div>
       <ul class="divide-y">

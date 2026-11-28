@@ -37,6 +37,12 @@ export function useAuth() {
   async function logout() {
     await $fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     user.value = null;
+    useReader('reader').resetState();
+    if (import.meta.client) {
+      navigator.serviceWorker?.controller?.postMessage({
+        type: 'clear-runtime-cache',
+      });
+    }
     await navigateTo('/');
   }
 

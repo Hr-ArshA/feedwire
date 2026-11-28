@@ -8,7 +8,7 @@ import { hostOf } from '@/utils/format.js';
 import { cn } from '@/lib/utils';
 
 const { state, setCategory, setView, setTag } = useReader();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const topicQuery = ref('');
 const feedQuery = ref('');
@@ -34,7 +34,7 @@ const visibleCategories = computed(() => {
 
 <template>
   <aside
-    class="sticky top-[86px] hidden max-h-[calc(100dvh-104px)] flex-col gap-4 overflow-y-auto pr-1 pb-4 lg:flex"
+    class="sticky top-[86px] hidden max-h-[calc(100dvh-104px)] flex-col gap-4 overflow-y-auto pe-1 pb-4 lg:flex"
   >
     <div class="flex flex-col gap-2">
       <FiltersDialog class="w-full" />
@@ -49,7 +49,7 @@ const visibleCategories = computed(() => {
       </p>
       <div class="relative mb-2 flex items-center">
         <Search
-          class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
+          class="pointer-events-none absolute start-2.5 size-3.5 text-muted-foreground"
           aria-hidden="true"
         />
         <Input
@@ -57,11 +57,11 @@ const visibleCategories = computed(() => {
           type="search"
           :placeholder="t('sidebar.searchFeeds')"
           :aria-label="t('sidebar.searchFeeds')"
-          class="h-8 pl-8 text-sm"
+          class="h-8 ps-8 text-sm"
         />
       </div>
       <ScrollArea v-if="state.feeds.length" class="h-[15rem]">
-        <ul v-if="visibleFeeds.length" class="flex flex-col gap-0.5 pr-1">
+        <ul v-if="visibleFeeds.length" class="flex flex-col gap-0.5 pe-1">
           <li>
             <button
               type="button"
@@ -80,7 +80,7 @@ const visibleCategories = computed(() => {
               <span class="truncate">{{ t('view.allFeeds') }}</span>
               <span
                 v-if="state.stats.unread"
-                class="ml-auto shrink-0 rounded-full bg-primary px-1.5 text-[10.5px] font-bold leading-4 text-primary-foreground tabular-nums"
+                class="ms-auto shrink-0 rounded-full bg-primary px-1.5 text-[10.5px] font-bold leading-4 text-primary-foreground tabular-nums"
               >
                 {{ state.stats.unread > 999 ? '999+' : state.stats.unread }}
               </span>
@@ -104,7 +104,7 @@ const visibleCategories = computed(() => {
               <span class="truncate">{{ t('view.readLater') }}</span>
               <span
                 v-if="state.stats.read_later"
-                class="ml-auto shrink-0 rounded-full bg-primary px-1.5 text-[10.5px] font-bold leading-4 text-primary-foreground tabular-nums"
+                class="ms-auto shrink-0 rounded-full bg-primary px-1.5 text-[10.5px] font-bold leading-4 text-primary-foreground tabular-nums"
               >
                 {{ state.stats.read_later > 999 ? '999+' : state.stats.read_later }}
               </span>
@@ -134,7 +134,7 @@ const visibleCategories = computed(() => {
               <span class="truncate">{{ feed.title || hostOf(feed.url) }}</span>
               <span
                 v-if="feed.unread_count"
-                class="ml-auto shrink-0 rounded-full bg-primary px-1.5 text-[10.5px] font-bold leading-4 text-primary-foreground tabular-nums"
+                class="ms-auto shrink-0 rounded-full bg-primary px-1.5 text-[10.5px] font-bold leading-4 text-primary-foreground tabular-nums"
               >
                 {{ feed.unread_count > 999 ? '999+' : feed.unread_count }}
               </span>
@@ -149,7 +149,7 @@ const visibleCategories = computed(() => {
         v-else
         class="px-2.5 py-2 text-xs text-muted-foreground"
       >
-        No feeds yet — add one first.
+        {{ t('sidebar.noFeedsYet') }}
       </p>
     </div>
 
@@ -161,7 +161,7 @@ const visibleCategories = computed(() => {
       </p>
       <div class="relative mb-2 flex items-center">
         <Search
-          class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
+          class="pointer-events-none absolute start-2.5 size-3.5 text-muted-foreground"
           aria-hidden="true"
         />
         <Input
@@ -169,11 +169,11 @@ const visibleCategories = computed(() => {
           type="search"
           :placeholder="t('sidebar.searchTopics')"
           :aria-label="t('sidebar.searchTopics')"
-          class="h-8 pl-8 text-sm"
+          class="h-8 ps-8 text-sm"
         />
       </div>
       <ScrollArea class="h-[13rem]">
-        <ul v-if="visibleCategories.length" class="flex flex-col gap-0.5 pr-1">
+        <ul v-if="visibleCategories.length" class="flex flex-col gap-0.5 pe-1">
           <li>
             <button
               type="button"
@@ -195,7 +195,7 @@ const visibleCategories = computed(() => {
           <li v-for="category in visibleCategories" :key="category.id">
             <button
               type="button"
-              :title="category.fa"
+              :title="locale === 'fa' ? category.label : category.fa"
               :aria-pressed="state.category === category.id"
               :class="
                 cn(
@@ -211,8 +211,8 @@ const visibleCategories = computed(() => {
                 :class="cn('size-1.5 rounded-full', categoryDot(category.id))"
                 aria-hidden="true"
               />
-              <span class="truncate">{{ category.label }}</span>
-              <span class="ml-auto text-xs tabular-nums opacity-60">
+              <span class="truncate">{{ locale === 'fa' ? (category.fa || category.label) : category.label }}</span>
+              <span class="ms-auto text-xs tabular-nums opacity-60">
                 {{ category.count }}
               </span>
             </button>
@@ -231,7 +231,7 @@ const visibleCategories = computed(() => {
         {{ t('view.tags') }}
       </p>
       <ScrollArea class="h-[8rem]">
-        <ul class="flex flex-col gap-0.5 pr-1">
+        <ul class="flex flex-col gap-0.5 pe-1">
           <li v-for="entry in state.tags" :key="entry.tag">
             <button
               type="button"
@@ -248,7 +248,7 @@ const visibleCategories = computed(() => {
             >
               <Tag class="size-3.5 shrink-0" aria-hidden="true" />
               <span class="truncate">{{ entry.tag }}</span>
-              <span class="ml-auto text-xs tabular-nums opacity-60">
+              <span class="ms-auto text-xs tabular-nums opacity-60">
                 {{ entry.count }}
               </span>
             </button>
