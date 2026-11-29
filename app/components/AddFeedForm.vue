@@ -22,7 +22,7 @@ async function submit() {
 <template>
   <form class="relative flex min-w-0 flex-1 items-center gap-2" @submit.prevent="submit">
     <Rss
-      class="pointer-events-none absolute left-3 size-3.5 text-muted-foreground"
+      class="pointer-events-none absolute start-3 size-3.5 text-muted-foreground"
       aria-hidden="true"
     />
     <Input
@@ -33,7 +33,7 @@ async function submit() {
       spellcheck="false"
       aria-label="Feed or site URL"
       placeholder="Paste a site or feed URL…"
-      class="pl-9"
+      class="ps-9"
     />
     <Button type="submit" :disabled="state.adding">
       {{ state.adding ? 'Adding…' : 'Add feed' }}

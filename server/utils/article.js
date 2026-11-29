@@ -316,9 +316,13 @@ export async function extractArticle(url, { referer } = {}) {
   let firstError = null;
   let directOk = false;
 
-  // Start the publisher and the translate proxy together: whichever yields a
-  // readable body first wins, so one slow/blocked route no longer doubles the
-  // wait. The direct page is still kept for the AMP fallbacks below.
+  // Start the publisher and the translate proxy together after a short grace
+  // period, clearing the grace timer immediately if the direct route finishes.
+  let graceTimer;
+  const gracePeriod = new Promise((resolve) => {
+    graceTimer = setTimeout(resolve, 3500);
+  });
+
   const directTask = (async () => {
     try {
       let page = await fetchPage(startUrl, referer);
@@ -343,14 +347,11 @@ export async function extractArticle(url, { referer } = {}) {
     } catch (error) {
       firstError = error;
       return { parsed: null, page: null, html: '' };
+    } finally {
+      clearTimeout(graceTimer);
     }
   })();
 
-  // The translate proxy is a second download, so it waits for the publisher —
-  // but only for two seconds. Publishers that answer instantly with an error
-  // (a DNS block, for one) release the proxy immediately instead of sitting on
-  // the timer, which is what made Google News stories feel stuck.
-  const gracePeriod = new Promise((resolve) => setTimeout(resolve, 2000));
   const proxyTask = Promise.race([directTask, gracePeriod]).then(() =>
     directOk ? null : extractViaTranslateProxy(startUrl, referer)
   );

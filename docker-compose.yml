@@ -42,16 +42,20 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://feedwire:feedwire@db:5432/feedwire
+      NUXT_DATABASE_URL: postgres://feedwire:feedwire@db:5432/feedwire
       REDIS_URL: redis://redis:6379
-      SESSION_SECRET: ${SESSION_SECRET:-change-me-in-production-please-32-bytes-min}
-      PUBLIC_FEED_URL: ${PUBLIC_FEED_URL:-https://news.ycombinator.com/rss}
-      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-http://localhost:3000}
-      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
-      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
-      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
-      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
-      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@feedwire.local}
-      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      NUXT_REDIS_URL: redis://redis:6379
+      NUXT_PUBLIC_FEED_URL: ${PUBLIC_FEED_URL:-https://news.ycombinator.com/rss}
+      NUXT_PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-http://localhost:3000}
+      NUXT_ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      NUXT_SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
+      NUXT_VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      NUXT_VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      NUXT_VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@feedwire.local}
+      NUXT_METRICS_TOKEN: ${METRICS_TOKEN:-}
+      NUXT_RESET_WEBHOOK_URL: ${RESET_WEBHOOK_URL:-}
+      NUXT_RESET_LINK_IN_RESPONSE: ${RESET_LINK_IN_RESPONSE:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
       FEEDWIRE_ROOT: /app
       NODE_ENV: production
     ports:

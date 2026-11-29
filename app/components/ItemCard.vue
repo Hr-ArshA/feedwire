@@ -42,32 +42,33 @@ const emit = defineEmits([
   'mark-above',
 ]);
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const { state: readerState } = useReader();
 
 const meta = computed(() => ({
   host: hostOf(props.item.resolved_link || props.item.link),
   time: timeAgo(props.item.published_at || props.item.fetched_at),
 }));
 
-const categoryName = computed(
-  () =>
-    props.categories.find((entry) => entry.id === props.item.category)?.label ??
-    props.item.category
-);
+const categoryName = computed(() => {
+  const cat = props.categories.find((entry) => entry.id === props.item.category);
+  if (!cat) return props.item.category;
+  return locale.value === 'fa' ? cat.fa || cat.label : cat.label;
+});
 
 let hoverTimer = null;
 
-function prefetch() {
-  if (props.readonly) return;
+function prefetch(wait = false) {
+  if (props.readonly || readerState.value.openMode !== 'internal') return;
   const id = props.item.id;
   if (prefetched.has(id)) return;
   prefetched.add(id);
-  $fetch(`/api/items/${id}/content`).catch(() => {});
+  $fetch(`/api/items/${id}/content${wait ? '' : '?wait=0'}`).catch(() => {});
 }
 
 function hoverPrefetch() {
   clearTimeout(hoverTimer);
-  hoverTimer = setTimeout(prefetch, 350);
+  hoverTimer = setTimeout(() => prefetch(false), 350);
 }
 
 function cancelPrefetch() {
@@ -80,7 +81,7 @@ function cancelPrefetch() {
     :data-item-id="item.id"
     @pointerenter="hoverPrefetch"
     @pointerleave="cancelPrefetch"
-    @pointerdown="prefetch"
+    @pointerdown="prefetch(true)"
     :class="
       cn(
         'group relative flex items-start gap-3 border-b px-4 py-3.5 transition-colors last:border-b-0',
@@ -102,6 +103,7 @@ function cancelPrefetch() {
     <div class="min-w-0 flex-1">
       <h3 class="m-0 text-[15px] leading-snug font-semibold tracking-tight">
         <a
+          dir="auto"
           :href="item.resolved_link || item.link || '#'"
           target="_blank"
           rel="noopener noreferrer"
@@ -118,13 +120,14 @@ function cancelPrefetch() {
 
       <p
         v-if="item.summary"
+        dir="auto"
         class="mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted-foreground"
       >
         {{ item.summary }}
       </p>
 
       <div
-        class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-muted-foreground [&>*+*]:before:mr-2 [&>*+*]:before:text-muted-foreground/50 [&>*+*]:before:content-['·']"
+        class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-muted-foreground [&>*+*]:before:me-2 [&>*+*]:before:text-muted-foreground/50 [&>*+*]:before:content-['·']"
       >
         <Badge
           v-if="item.category && item.category !== 'other'"
@@ -159,14 +162,14 @@ function cancelPrefetch() {
           target="_blank"
           rel="noopener noreferrer"
           class="underline decoration-border underline-offset-2 outline-none transition-colors hover:text-primary"
-          >Discussion</a
+          >{{ t('item.discussion') }}</a
         >
       </div>
     </div>
 
     <div
-      class="flex shrink-0 items-center gap-0.5 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100"
-      :class="(item.is_favorite || selected) && 'lg:opacity-100'"
+      class="flex shrink-0 items-center gap-0.5 transition-opacity [@media(hover:hover)]:lg:opacity-0 [@media(hover:hover)]:lg:group-hover:opacity-100 [@media(hover:hover)]:lg:group-focus-within:opacity-100"
+      :class="(item.is_favorite || selected) && '[@media(hover:hover)]:lg:opacity-100'"
     >
       <Tooltip>
         <TooltipTrigger as-child>

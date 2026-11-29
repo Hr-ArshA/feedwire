@@ -9,6 +9,7 @@ import webpush from 'web-push';
  */
 
 let cached = null;
+let vapidPromise = null;
 
 async function readSetting(key) {
   const { rows } = await query('SELECT value FROM app_settings WHERE key = $1', [key]);
@@ -25,22 +26,30 @@ async function writeSetting(key, value) {
 
 export async function getVapid() {
   if (cached) return cached;
-  const config = useRuntimeConfig();
-  let publicKey = config.vapidPublicKey || (await readSetting('vapid_public_key'));
-  let privateKey = config.vapidPrivateKey || (await readSetting('vapid_private_key'));
+  if (vapidPromise) return vapidPromise;
+  vapidPromise = (async () => {
+    const config = useRuntimeConfig();
+    let publicKey = config.vapidPublicKey || (await readSetting('vapid_public_key'));
+    let privateKey = config.vapidPrivateKey || (await readSetting('vapid_private_key'));
 
-  if (!publicKey || !privateKey) {
-    const keys = webpush.generateVAPIDKeys();
-    publicKey = keys.publicKey;
-    privateKey = keys.privateKey;
-    await writeSetting('vapid_public_key', publicKey);
-    await writeSetting('vapid_private_key', privateKey);
+    if (!publicKey || !privateKey) {
+      const keys = webpush.generateVAPIDKeys();
+      publicKey = keys.publicKey;
+      privateKey = keys.privateKey;
+      await writeSetting('vapid_public_key', publicKey);
+      await writeSetting('vapid_private_key', privateKey);
+    }
+
+    const subject = config.vapidSubject || 'mailto:admin@feedwire.local';
+    webpush.setVapidDetails(subject, publicKey, privateKey);
+    cached = { publicKey, privateKey, subject };
+    return cached;
+  })();
+  try {
+    return await vapidPromise;
+  } finally {
+    vapidPromise = null;
   }
-
-  const subject = config.vapidSubject || 'mailto:admin@feedwire.local';
-  webpush.setVapidDetails(subject, publicKey, privateKey);
-  cached = { publicKey, privateKey, subject };
-  return cached;
 }
 
 export async function savePushSubscription(userId, subscription, userAgent) {

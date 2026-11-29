@@ -1,26 +1,21 @@
-import { SESSION_COOKIE, hashToken } from './auth.js';
 import { rateLimit } from './redis.js';
 
-/**
- * Identifies the caller without touching the database: the hashed session
- * cookie when signed in, the client IP otherwise.
- */
-export function clientKey(event) {
-  const token = getCookie(event, SESSION_COOKIE);
-  if (token) return `u:${hashToken(token).slice(0, 16)}`;
-  const ip =
-    getRequestIP(event, { xForwardedFor: true }) ??
-    event.node.req.socket?.remoteAddress ??
-    'unknown';
-  return `ip:${ip}`;
-}
-
 export function clientIp(event) {
+  const trustProxy = process.env.TRUST_PROXY === 'true';
   return (
-    getRequestIP(event, { xForwardedFor: true }) ??
+    (trustProxy ? getRequestIP(event, { xForwardedFor: true }) : null) ??
     event.node.req.socket?.remoteAddress ??
     'unknown'
   );
+}
+
+/**
+ * Identifies the caller: the authenticated user ID when available, otherwise
+ * the client IP. Never trusts raw unverified cookie strings.
+ */
+export function clientKey(event, user = null) {
+  if (user?.id) return `u:${user.id}`;
+  return `ip:${clientIp(event)}`;
 }
 
 /**

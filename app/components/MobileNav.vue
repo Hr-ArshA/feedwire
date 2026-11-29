@@ -24,7 +24,7 @@ const { state, loadFeeds } = useReader();
 const unread = computed(() => state.value.stats?.unread ?? 0);
 
 onMounted(() => {
-  if (!state.value.stats?.total) loadFeeds().catch(() => {});
+  if (user.value && !state.value.stats?.total) loadFeeds().catch(() => {});
 });
 
 // Badging API: show the unread count on the installed app icon.
@@ -63,7 +63,7 @@ function itemClass(isActive) {
         {{ t('nav.reader') }}
         <span
           v-if="unread"
-          class="absolute right-1/4 top-0.5 rounded-full bg-primary px-1 text-[9px] font-bold leading-4 text-primary-foreground tabular-nums"
+          class="absolute end-1.5 top-0.5 rounded-full bg-primary px-1 text-[9px] font-bold leading-4 text-primary-foreground tabular-nums"
         >
           {{ unread > 99 ? '99+' : unread }}
         </span>

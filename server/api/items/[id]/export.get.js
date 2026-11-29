@@ -1,7 +1,7 @@
 import { getSessionUser } from '../../../utils/auth.js';
 import { getArticle } from '../../../utils/article-store.js';
 import { getTranslation } from '../../../utils/translate.js';
-import { enforceRateLimit } from '../../../utils/limits.js';
+import { clientKey, enforceRateLimit } from '../../../utils/limits.js';
 import {
   buildExport,
   buildTranslationExport,
@@ -24,8 +24,6 @@ export default defineEventHandler(async (event) => {
   }
 
   const format = String(getQuery(event).format ?? 'html').toLowerCase();
-  await enforceRateLimit(event, 'article-export', 60, 3600);
-  const lang = String(getQuery(event).lang ?? '').trim().toLowerCase();
   if (!isExportFormat(format)) {
     throw createError({
       statusCode: 400,
@@ -34,7 +32,10 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  const rawLang = String(getQuery(event).lang ?? '').trim().toLowerCase();
+  const lang = /^[a-z]{2}(-[a-z]{2})?$/i.test(rawLang) ? rawLang : '';
   const user = await getSessionUser(event);
+  await enforceRateLimit(event, 'article-export', 60, 3600, clientKey(event, user));
   const article = await getArticle(itemId, user?.id ?? null);
 
   if (lang) {

@@ -1,7 +1,7 @@
-const VERSION = 'feedwire-v2';
+const VERSION = 'feedwire-v3';
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = `${VERSION}-runtime`;
-const PRECACHE = ['/', '/share', '/manifest.webmanifest', '/icon.svg', '/icon-maskable.svg'];
+const PRECACHE = ['/manifest.webmanifest', '/icon.svg', '/icon-maskable.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -37,10 +37,6 @@ function isImage(pathname) {
   return pathname === '/api/proxy/image';
 }
 
-function isArticleApi(pathname) {
-  return /^\/api\/items\/\d+\/(content|translation)$/.test(pathname);
-}
-
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
@@ -48,23 +44,6 @@ async function cacheFirst(request, cacheName) {
   const response = await fetch(request);
   if (response.ok) cache.put(request, response.clone()).catch(() => {});
   return response;
-}
-
-async function networkFirst(request, cacheName, fallbackUrl) {
-  const cache = await caches.open(cacheName);
-  try {
-    const response = await fetch(request);
-    if (response.ok) cache.put(request, response.clone()).catch(() => {});
-    return response;
-  } catch (error) {
-    const cached = await cache.match(request);
-    if (cached) return cached;
-    if (fallbackUrl) {
-      const fallback = await cache.match(fallbackUrl);
-      if (fallback) return fallback;
-    }
-    throw error;
-  }
 }
 
 self.addEventListener('fetch', (event) => {
@@ -83,14 +62,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(cacheFirst(request, RUNTIME));
     return;
   }
+});
 
-  if (isArticleApi(url.pathname)) {
-    event.respondWith(networkFirst(request, RUNTIME));
-    return;
-  }
-
-  if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(request, RUNTIME, '/'));
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'clear-runtime-cache') {
+    event.waitUntil(caches.delete(RUNTIME).catch(() => {}));
   }
 });
 
@@ -138,6 +114,16 @@ self.addEventListener('notificationclick', (event) => {
 function openDb() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('feedwire', 2);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains('articles')) {
+        const store = db.createObjectStore('articles', { keyPath: 'id' });
+        store.createIndex('savedAt', 'savedAt');
+      }
+      if (!db.objectStoreNames.contains('pending-read')) {
+        db.createObjectStore('pending-read', { keyPath: 'id' });
+      }
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
@@ -170,7 +156,9 @@ async function flushReads() {
         credentials: 'include',
         body: JSON.stringify({ isRead: entry.isRead }),
       });
-      if (response.ok) await remove(db, 'pending-read', entry.id);
+      if (response.ok || [400, 401, 403, 404].includes(response.status)) {
+        await remove(db, 'pending-read', entry.id);
+      }
     } catch {
       /* try again on the next sync */
     }

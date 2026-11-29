@@ -69,13 +69,25 @@ function pickLink(link) {
   if (!link) return '';
   if (typeof link === 'string') return link;
   if (Array.isArray(link)) {
-    const alternate = link.find(
-      (entry) => !entry?.['@_rel'] || entry['@_rel'] === 'alternate'
-    );
+    const alternate =
+      link.find((entry) => entry?.['@_rel'] === 'alternate') ??
+      link.find(
+        (entry) =>
+          !entry?.['@_rel'] ||
+          !['enclosure', 'self', 'via', 'replies'].includes(entry['@_rel'])
+      );
     return text(alternate ?? link[0]);
   }
   if (typeof link === 'object') return text(link['@_href'] ?? link);
   return '';
+}
+
+function firstText(...values) {
+  for (const value of values) {
+    const str = text(value).trim();
+    if (str) return value;
+  }
+  return null;
 }
 
 function resolveUrl(link, base) {
@@ -105,7 +117,7 @@ function makeGuid(item, link, publishedAt) {
 function normalizeItem(item, baseUrl) {
   const link = resolveUrl(pickLink(item.link), baseUrl);
   const publishedAt = parseDate(
-    item.pubDate ?? item.published ?? item.updated ?? item['dc:date']
+    firstText(item.pubDate, item.published, item.updated, item['dc:date'])
   );
   const authorNode = item.author ?? item['dc:creator'] ?? item['itunes:author'];
   const author = toPlainText(
@@ -116,7 +128,7 @@ function normalizeItem(item, baseUrl) {
   );
 
   const summary = toPlainText(
-    item.description ?? item['content:encoded'] ?? item.summary ?? item.content
+    firstText(item.description, item['content:encoded'], item.summary, item.content)
   );
 
   return {

@@ -4,7 +4,7 @@ import {
   verifyPassword,
 } from '../../utils/auth.js';
 import { cacheDelPattern } from '../../utils/redis.js';
-import { enforceRateLimit } from '../../utils/limits.js';
+import { clientKey, enforceRateLimit } from '../../utils/limits.js';
 
 /**
  * Self-service account deletion. The password has to be re-entered, and the
@@ -12,7 +12,7 @@ import { enforceRateLimit } from '../../utils/limits.js';
  */
 export default defineEventHandler(async (event) => {
   const user = await requireUser(event);
-  await enforceRateLimit(event, 'account-delete', 5, 3600);
+  await enforceRateLimit(event, 'account-delete', 5, 3600, clientKey(event, user));
 
   const body = (await readBody(event).catch(() => ({}))) ?? {};
   const password = String(body.password ?? '');

@@ -1,6 +1,7 @@
 import { getSessionUser } from '../../../utils/auth.js';
+import { assertItemReadable } from '../../../utils/feeds.js';
 import { recordView } from '../../../utils/item-stats.js';
-import { enforceRateLimit } from '../../../utils/limits.js';
+import { clientKey, enforceRateLimit } from '../../../utils/limits.js';
 
 /**
  * Records that a reader opened this story in the app. One row per person, so
@@ -17,7 +18,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const user = await getSessionUser(event);
-  await enforceRateLimit(event, 'view', 240, 600);
+  await enforceRateLimit(event, 'view', 240, 600, clientKey(event, user));
+  await assertItemReadable(itemId, user?.id ?? null);
   const stats = await recordView(itemId, user?.id ?? null);
   return { stats };
 });

@@ -14,9 +14,11 @@ const READY = 'jobs:ready';
 const PROCESSING = 'jobs:processing';
 const DELAYED = 'jobs:delayed';
 const DEAD = 'jobs:dead';
+const STARTED = 'jobs:started';
 
 const handlers = new Map();
 let workerClient = null;
+let helperClient = null;
 let running = false;
 let started = false;
 let reclaimTimer = null;
@@ -69,16 +71,20 @@ async function moveDueDelayed(redis) {
 }
 
 async function reclaimStale(redis) {
-  // Anything left in processing for more than five minutes belongs to a worker
-  // that died; push it back to the ready list.
+  // Anything left in processing for more than five minutes after starting
+  // belongs to a worker that died; push it back to the ready list.
   const stale = await redis.lRange(PROCESSING, 0, -1);
   for (const raw of stale) {
     try {
       const job = JSON.parse(raw);
-      const age = Date.now() - new Date(job.startedAt ?? job.enqueuedAt).getTime();
-      if (age > 5 * 60_000) {
-        await redis.lRem(PROCESSING, 1, raw);
-        await redis.lPush(READY, raw);
+      const startedStr = job.id ? await redis.hGet(STARTED, job.id) : null;
+      const startedMs = startedStr
+        ? Number(startedStr)
+        : new Date(job.startedAt ?? job.enqueuedAt).getTime();
+      if (Date.now() - startedMs > 5 * 60_000) {
+        if (job.id) await redis.hDel(STARTED, job.id).catch(() => {});
+        const removed = await redis.lRem(PROCESSING, 1, raw);
+        if (removed) await redis.lPush(READY, raw);
       }
     } catch {
       await redis.lRem(PROCESSING, 1, raw);
@@ -102,11 +108,14 @@ async function runJob(redis, raw) {
   }
 
   job.startedAt = new Date().toISOString();
+  if (job.id) await redis.hSet(STARTED, job.id, String(Date.now())).catch(() => {});
   try {
     await handler(job.payload, job);
     await redis.lRem(PROCESSING, 1, raw);
+    if (job.id) await redis.hDel(STARTED, job.id).catch(() => {});
   } catch (error) {
     await redis.lRem(PROCESSING, 1, raw);
+    if (job.id) await redis.hDel(STARTED, job.id).catch(() => {});
     job.attempts = (job.attempts ?? 0) + 1;
     job.lastError = String(error?.message ?? error).slice(0, 500);
     if (job.attempts < job.maxAttempts) {
@@ -129,24 +138,29 @@ async function loop() {
   }
   try {
     workerClient = redis.duplicate();
-    await workerClient.connect();
+    helperClient = redis.duplicate();
+    await Promise.all([workerClient.connect(), helperClient.connect()]);
   } catch (error) {
     running = false;
+    await workerClient?.quit().catch(() => {});
+    await helperClient?.quit().catch(() => {});
+    workerClient = null;
+    helperClient = null;
     console.warn('[jobs] worker could not connect:', error.message);
     return;
   }
 
   reclaimTimer = setInterval(() => {
-    moveDueDelayed(workerClient).catch(() => {});
-    reclaimStale(workerClient).catch(() => {});
+    moveDueDelayed(helperClient).catch(() => {});
+    reclaimStale(helperClient).catch(() => {});
   }, 30_000);
 
   const consume = async () => {
     while (running) {
       try {
-        await moveDueDelayed(workerClient);
+        await moveDueDelayed(helperClient);
         const raw = await workerClient.brPopLPush(READY, PROCESSING, 5);
-        if (raw) await runJob(workerClient, raw);
+        if (raw) await runJob(helperClient, raw);
       } catch (error) {
         if (!running) break;
         console.warn('[jobs] worker error:', error.message);
@@ -168,8 +182,12 @@ export async function stopJobWorker() {
   clearInterval(reclaimTimer);
   reclaimTimer = null;
   if (workerClient) {
-    await workerClient.quit().catch(() => {});
+    await workerClient.disconnect().catch(() => {});
     workerClient = null;
+  }
+  if (helperClient) {
+    await helperClient.quit().catch(() => {});
+    helperClient = null;
   }
   started = false;
 }

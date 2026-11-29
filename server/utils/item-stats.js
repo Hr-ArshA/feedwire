@@ -45,39 +45,66 @@ export async function recordView(itemId, userId) {
   return getItemStats(itemId, userId);
 }
 
+import { vectorEnabled } from './db.js';
+
 /**
  * Nearest neighbours of a story in the same vector space used for search.
- * Headline and body vectors are both considered, and the result is scoped to
- * what the caller is allowed to read.
+ * Uses pgvector HNSW when available, falling back to dot_product over real[].
  */
 export async function relatedItems(itemId, userId = null, limit = 5) {
-  const { rows } = await query(
-    `WITH target AS (
-       SELECT embedding FROM items WHERE id = $1
-     )
-     SELECT i.id, i.title, i.link, i.resolved_link, i.published_at,
-            i.category, i.reader_count,
-            f.title AS feed_title,
-            GREATEST(
-              COALESCE(dot_product(i.embedding, t.embedding), -1),
-              COALESCE(dot_product(i.content_embedding, t.embedding), -1)
-            ) AS score
-       FROM items i
-       JOIN feeds f ON f.id = i.feed_id
-       CROSS JOIN target t
-      WHERE i.id <> $1
-        AND t.embedding IS NOT NULL
-        AND (i.embedding IS NOT NULL OR i.content_embedding IS NOT NULL)
-        AND (
-          f.is_public = true
-          OR ($2::uuid IS NOT NULL AND EXISTS (
-                SELECT 1 FROM subscriptions s
-                 WHERE s.feed_id = i.feed_id AND s.user_id = $2::uuid))
-        )
-      ORDER BY score DESC
-      LIMIT $3`,
-    [itemId, userId ?? null, Math.min(Math.max(Number(limit) || 5, 1), 12)]
-  );
+  const safeLimit = Math.min(Math.max(Number(limit) || 5, 1), 12);
+  const { rows } = vectorEnabled()
+    ? await query(
+        `WITH target AS (
+           SELECT embedding_vec FROM items WHERE id = $1
+         )
+         SELECT i.id, i.title, i.link, i.resolved_link, i.published_at,
+                i.category, i.reader_count,
+                f.title AS feed_title,
+                (1 - (i.embedding_vec <=> t.embedding_vec)) AS score
+           FROM items i
+           JOIN feeds f ON f.id = i.feed_id
+           CROSS JOIN target t
+          WHERE i.id <> $1
+            AND t.embedding_vec IS NOT NULL
+            AND i.embedding_vec IS NOT NULL
+            AND (
+              f.is_public = true
+              OR ($2::uuid IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM subscriptions s
+                     WHERE s.feed_id = i.feed_id AND s.user_id = $2::uuid))
+            )
+          ORDER BY i.embedding_vec <=> t.embedding_vec
+          LIMIT $3`,
+        [itemId, userId ?? null, safeLimit]
+      )
+    : await query(
+        `WITH target AS (
+           SELECT embedding FROM items WHERE id = $1
+         )
+         SELECT i.id, i.title, i.link, i.resolved_link, i.published_at,
+                i.category, i.reader_count,
+                f.title AS feed_title,
+                GREATEST(
+                  COALESCE(dot_product(i.embedding, t.embedding), -1),
+                  COALESCE(dot_product(i.content_embedding, t.embedding), -1)
+                ) AS score
+           FROM items i
+           JOIN feeds f ON f.id = i.feed_id
+           CROSS JOIN target t
+          WHERE i.id <> $1
+            AND t.embedding IS NOT NULL
+            AND (i.embedding IS NOT NULL OR i.content_embedding IS NOT NULL)
+            AND (
+              f.is_public = true
+              OR ($2::uuid IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM subscriptions s
+                     WHERE s.feed_id = i.feed_id AND s.user_id = $2::uuid))
+            )
+          ORDER BY score DESC
+          LIMIT $3`,
+        [itemId, userId ?? null, safeLimit]
+      );
   return rows.map((row) => ({
     id: Number(row.id),
     title: row.title,

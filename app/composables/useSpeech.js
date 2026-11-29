@@ -14,6 +14,7 @@ export function useSpeech() {
   let queue = [];
   let index = 0;
   let active = false;
+  let currentLang = 'en';
 
   function reset() {
     queue = [];
@@ -65,7 +66,8 @@ export function useSpeech() {
     const utterance = new SpeechSynthesisUtterance(queue[index]);
     utterance.rate = 1;
     utterance.pitch = 1;
-    const voice = pickVoice(utterance.lang || 'en');
+    utterance.lang = currentLang;
+    const voice = pickVoice(currentLang);
     if (voice) {
       utterance.voice = voice;
       utterance.lang = voice.lang;
@@ -98,12 +100,13 @@ export function useSpeech() {
     }
     index = 0;
     active = true;
+    currentLang = lang || 'en';
     speaking.value = true;
     paused.value = false;
     // Voices load asynchronously on some browsers; setting lang still works.
-    const voice = pickVoice(lang);
+    const voice = pickVoice(currentLang);
     if (!voice) {
-      error.value = `No ${lang} voice is installed on this device.`;
+      error.value = `No ${currentLang} voice is installed on this device.`;
     }
     speakNext();
     return true;

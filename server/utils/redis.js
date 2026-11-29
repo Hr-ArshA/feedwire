@@ -8,7 +8,9 @@ export async function getRedis() {
   if (client?.isReady) return client;
   if (!connecting) {
     const config = useRuntimeConfig();
-    client = createClient({ url: config.redisUrl });
+    client = createClient({
+      url: process.env.NUXT_REDIS_URL || process.env.REDIS_URL || config.redisUrl,
+    });
     client.on('error', (error) => {
       if (!warned) {
         warned = true;

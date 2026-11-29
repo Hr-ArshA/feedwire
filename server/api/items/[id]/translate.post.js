@@ -1,7 +1,7 @@
 import { getSessionUser } from '../../../utils/auth.js';
 import { getArticle } from '../../../utils/article-store.js';
 import { translateItem } from '../../../utils/translate.js';
-import { enforceRateLimit } from '../../../utils/limits.js';
+import { clientKey, enforceRateLimit } from '../../../utils/limits.js';
 
 const LANG = /^[a-z]{2}(-[a-z]{2})?$/i;
 
@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
   const user = await getSessionUser(event);
   // Translation hits an external service in up to 24 chunks, so it is the
   // most expensive endpoint a reader can trigger.
-  await enforceRateLimit(event, 'translate', 15, 600);
+  await enforceRateLimit(event, 'translate', 15, 600, clientKey(event, user));
   const article = await getArticle(itemId, user?.id ?? null);
 
   if (!article.html) {

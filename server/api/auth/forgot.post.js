@@ -2,9 +2,21 @@ import {
   createPasswordReset,
   prunePasswordResets,
 } from '../../utils/auth.js';
+import { clientIp } from '../../utils/limits.js';
 import { rateLimit } from '../../utils/redis.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function shouldIncludeResetLink(config) {
+  if (process.env.RESET_LINK_IN_RESPONSE === 'true' || config.resetLinkInResponse === true) {
+    return true;
+  }
+  if (process.env.RESET_LINK_IN_RESPONSE === 'false') return false;
+  const webhook = process.env.RESET_WEBHOOK_URL ?? config.resetWebhookUrl ?? '';
+  if (webhook) return false;
+  const siteUrl = process.env.PUBLIC_SITE_URL ?? config.public?.siteUrl ?? '';
+  return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::|\/|$)/i.test(siteUrl);
+}
 
 /**
  * Sends a reset link if the address exists. The response is always the same
@@ -15,10 +27,7 @@ export default defineEventHandler(async (event) => {
   const email = String(body?.email ?? '').trim().toLowerCase();
   const config = useRuntimeConfig();
 
-  const ip =
-    getRequestIP(event, { xForwardedFor: true }) ??
-    event.node.req.socket.remoteAddress ??
-    'unknown';
+  const ip = clientIp(event);
   const ipLimit = await rateLimit(`forgot:ip:${ip}`, 10, 900);
   if (!ipLimit.allowed) {
     throw createError({
@@ -61,6 +70,6 @@ export default defineEventHandler(async (event) => {
 
   return {
     ok: true,
-    resetUrl: config.resetLinkInResponse ? resetUrl : undefined,
+    resetUrl: shouldIncludeResetLink(config) ? resetUrl : undefined,
   };
 });

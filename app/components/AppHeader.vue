@@ -24,7 +24,7 @@ const isAdmin = computed(() => user.value?.role === 'admin');
         <span class="text-base font-semibold tracking-tight">Feedwire</span>
       </NuxtLink>
 
-      <nav class="ml-4 hidden items-center gap-1 sm:flex">
+      <nav class="ms-4 hidden items-center gap-1 sm:flex">
         <Button variant="ghost" size="sm" as-child>
           <NuxtLink to="/">{{ t('nav.home') }}</NuxtLink>
         </Button>
@@ -42,7 +42,7 @@ const isAdmin = computed(() => user.value?.role === 'admin');
         </Button>
       </nav>
 
-      <div class="ml-auto flex items-center gap-2">
+      <div class="ms-auto flex items-center gap-2">
         <Button
           variant="ghost"
           size="icon-sm"

@@ -333,9 +333,9 @@ function goSearch() {
   <div class="mx-auto max-w-[760px] px-4 py-6 pb-24 sm:px-6 sm:py-8 lg:pb-8">
     <header class="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight">Settings</h1>
+        <h1 class="text-2xl font-bold tracking-tight">{{ t('settings.title') }}</h1>
         <p class="mt-1 text-sm text-muted-foreground">
-          Reading appearance and feed management.
+          {{ t('settings.subtitle') }}
         </p>
       </div>
       <Button
@@ -419,15 +419,15 @@ function goSearch() {
         </section>
 
         <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="text-sm font-semibold">Theme</h2>
+          <h2 class="text-sm font-semibold">{{ t('settings.theme') }}</h2>
           <p class="mt-0.5 text-xs text-muted-foreground">
-            Light, dark, or follow the system.
+            {{ t('settings.themeHint') }}
           </p>
           <ToggleGroup
             :model-value="prefs.theme"
             type="single"
             class="mt-3 w-full"
-            aria-label="Theme"
+            :aria-label="t('settings.theme')"
             @update:model-value="(value) => value && update({ theme: value })"
           >
             <ToggleGroupItem
@@ -442,9 +442,9 @@ function goSearch() {
         </section>
 
         <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="text-sm font-semibold">Accent colour</h2>
+          <h2 class="text-sm font-semibold">{{ t('settings.accent') }}</h2>
           <p class="mt-0.5 text-xs text-muted-foreground">
-            Used for links, buttons and highlights.
+            {{ t('settings.accentHint') }}
           </p>
           <div class="mt-3 flex flex-wrap items-center gap-2.5">
             <button
@@ -468,15 +468,15 @@ function goSearch() {
         </section>
 
         <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="text-sm font-semibold">Font</h2>
+          <h2 class="text-sm font-semibold">{{ t('settings.font') }}</h2>
           <p class="mt-0.5 text-xs text-muted-foreground">
-            Applies to the whole interface, including articles.
+            {{ t('settings.fontHint') }}
           </p>
           <ToggleGroup
             :model-value="prefs.font"
             type="single"
             class="mt-3 w-full"
-            aria-label="Font family"
+            :aria-label="t('settings.font')"
             @update:model-value="(value) => value && update({ font: value })"
           >
             <ToggleGroupItem
@@ -491,15 +491,15 @@ function goSearch() {
         </section>
 
         <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="text-sm font-semibold">Text size</h2>
+          <h2 class="text-sm font-semibold">{{ t('settings.textSize') }}</h2>
           <p class="mt-0.5 text-xs text-muted-foreground">
-            Scales the interface and article text.
+            {{ t('settings.textSizeHint') }}
           </p>
           <ToggleGroup
             :model-value="prefs.size"
             type="single"
             class="mt-3 w-full"
-            aria-label="Text size"
+            :aria-label="t('settings.textSize')"
             @update:model-value="(value) => value && update({ size: value })"
           >
             <ToggleGroupItem
@@ -516,16 +516,16 @@ function goSearch() {
         <div class="flex justify-end">
           <Button variant="outline" size="sm" @click="reset">
             <RotateCcw />
-            Reset to defaults
+            {{ t('settings.resetDefaults') }}
           </Button>
         </div>
       </TabsContent>
 
       <TabsContent value="feeds" class="space-y-4">
         <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="text-sm font-semibold">Subscriptions</h2>
+          <h2 class="text-sm font-semibold">{{ t('settings.subscriptions') }}</h2>
           <p class="mt-0.5 text-xs text-muted-foreground">
-            Import a feed list from another reader, or export yours.
+            {{ t('settings.subscriptionsHint') }}
           </p>
 
           <input
@@ -562,7 +562,7 @@ function goSearch() {
 
         <section v-if="user" class="rounded-xl border bg-card">
           <div class="flex items-center justify-between border-b px-4 py-3">
-            <h2 class="text-sm font-semibold">Your feeds</h2>
+            <h2 class="text-sm font-semibold">{{ t('settings.yourFeeds') }}</h2>
             <Badge variant="secondary" class="tabular-nums">
               {{ state.feeds.length }}
             </Badge>
@@ -571,15 +571,15 @@ function goSearch() {
           <div class="border-b px-4 py-2.5">
             <div class="relative flex items-center">
               <Search
-                class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
+                class="pointer-events-none absolute start-2.5 size-3.5 text-muted-foreground"
                 aria-hidden="true"
               />
               <Input
                 v-model="feedQuery"
                 type="search"
-                placeholder="Search feeds"
-                aria-label="Search subscribed feeds"
-                class="h-8 pl-8 text-sm"
+                :placeholder="t('sidebar.searchFeeds')"
+                :aria-label="t('sidebar.searchFeeds')"
+                class="h-8 ps-8 text-sm"
               />
             </div>
           </div>

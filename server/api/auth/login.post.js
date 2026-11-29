@@ -1,4 +1,5 @@
 import { createSession, pruneSessions, verifyPassword } from '../../utils/auth.js';
+import { clientIp } from '../../utils/limits.js';
 import { rateLimit } from '../../utils/redis.js';
 
 export default defineEventHandler(async (event) => {
@@ -6,8 +7,7 @@ export default defineEventHandler(async (event) => {
   const email = String(body?.email ?? '').trim().toLowerCase();
   const password = String(body?.password ?? '');
 
-  const ip =
-    getRequestIP(event, { xForwardedFor: true }) ?? event.node.req.socket.remoteAddress ?? 'unknown';
+  const ip = clientIp(event);
   const limit = await rateLimit(`login:${ip}:${email}`, 10, 300);
   if (!limit.allowed) {
     throw createError({

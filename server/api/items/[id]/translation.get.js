@@ -1,5 +1,5 @@
 import { getSessionUser } from '../../../utils/auth.js';
-import { getArticle } from '../../../utils/article-store.js';
+import { assertItemReadable } from '../../../utils/feeds.js';
 import { getTranslation } from '../../../utils/translate.js';
 
 const LANG = /^[a-z]{2}(-[a-z]{2})?$/i;
@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   const lang = LANG.test(raw) ? raw.toLowerCase() : 'fa';
 
   const user = await getSessionUser(event);
-  await getArticle(itemId, user?.id ?? null);
+  await assertItemReadable(itemId, user?.id ?? null);
 
   return { translation: await getTranslation(itemId, lang) };
 });

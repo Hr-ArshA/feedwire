@@ -89,15 +89,19 @@ export function useReader(key = 'reader') {
     const request = ++itemsRequest;
     state.value.loading = true;
 
+    const offset = append
+      ? state.value.view.kind === 'unread'
+        ? state.value.items.filter((entry) => !entry.is_read).length
+        : state.value.items.length
+      : 0;
     const params = new URLSearchParams({
       limit: String(PAGE_SIZE),
-      offset: String(append ? state.value.items.length : 0),
+      offset: String(offset),
     });
 
     if (publicMode) {
       if (state.value.query) params.set('q', state.value.query);
       if (state.value.category) params.set('category', state.value.category);
-      if (state.value.tag) params.set('tag', state.value.tag);
     } else {
       params.set('filter', filterFor(state.value.view.kind));
       if (state.value.view.kind === 'feed') {
@@ -108,6 +112,7 @@ export function useReader(key = 'reader') {
         params.set('mode', state.value.mode);
       }
       if (state.value.category) params.set('category', state.value.category);
+      if (state.value.tag) params.set('tag', state.value.tag);
     }
 
     const endpoint = publicMode ? '/api/public/items' : '/api/items';
@@ -115,9 +120,13 @@ export function useReader(key = 'reader') {
     try {
       const data = await $fetch(`${endpoint}?${params}`);
       if (request !== itemsRequest) return;
-      state.value.items = append
-        ? [...state.value.items, ...data.items]
-        : data.items;
+      if (append) {
+        const seen = new Set(state.value.items.map((entry) => entry.id));
+        const fresh = data.items.filter((entry) => !seen.has(entry.id));
+        state.value.items = [...state.value.items, ...fresh];
+      } else {
+        state.value.items = data.items;
+      }
       state.value.hasMore = data.hasMore;
       state.value.total = data.total;
       state.value.stats = data.stats;
@@ -576,11 +585,18 @@ export function useReader(key = 'reader') {
     }
   }
 
+  function resetState() {
+    clearTimeout(toastTimer);
+    stopIndexPolling();
+    state.value = initialState();
+  }
+
   return {
     state,
     publicMode,
     viewTitle,
     notify,
+    resetState,
     loadFeeds,
     loadItems,
     setView,

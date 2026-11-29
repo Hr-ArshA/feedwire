@@ -55,6 +55,24 @@ describe('parseFeed', () => {
   it('throws on something that is not a feed', () => {
     expect(() => parseFeed('<html><body>nope</body></html>', 'https://x')).toThrow();
   });
+
+  it('falls back to content:encoded when description is empty and avoids enclosure links', () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+    <feed xmlns="http://www.w3.org/2005/Atom">
+      <title>Podcast &amp; Blog</title>
+      <entry>
+        <title>Episode 1</title>
+        <id>ep-1</id>
+        <link rel="enclosure" href="https://example.com/audio.mp3"/>
+        <link rel="alternate" href="https://example.com/post"/>
+        <description></description>
+        <content:encoded><![CDATA[<p>Real summary here</p>]]></content:encoded>
+      </entry>
+    </feed>`;
+    const feed = parseFeed(xml, 'https://example.com/feed');
+    expect(feed.items[0].link).toBe('https://example.com/post');
+    expect(feed.items[0].summary).toBe('Real summary here');
+  });
 });
 
 describe('toPlainText', () => {

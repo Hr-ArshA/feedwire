@@ -38,9 +38,10 @@ jobs:
           --health-interval 5s --health-timeout 3s --health-retries 20
     env:
       DATABASE_URL: postgres://feedwire:feedwire@localhost:5433/feedwire
+      NUXT_DATABASE_URL: postgres://feedwire:feedwire@localhost:5433/feedwire
       REDIS_URL: redis://localhost:6380
-      SESSION_SECRET: ci-secret-ci-secret-ci-secret-32
-      SCHEDULER_ENABLED: 'false'
+      NUXT_REDIS_URL: redis://localhost:6380
+      NUXT_SCHEDULER_ENABLED: 'false'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
