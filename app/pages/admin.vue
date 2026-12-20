@@ -19,14 +19,13 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
-  Sparkles,
+  Tag,
   Trash2,
   TriangleAlert,
   UserCog,
   Users,
   Wrench,
 } from '@lucide/vue';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -36,9 +35,10 @@ import { cn } from '@/lib/utils';
 
 definePageMeta({ middleware: ['auth', 'admin'] });
 useSeoMeta({ robots: 'noindex,nofollow' });
-useHead({ title: 'Admin · Feedwire' });
 
 const { user } = useAuth();
+const { t, format } = useI18n();
+useHead(() => ({ title: `${t('admin.title')} · Feedwire` }));
 
 const tab = ref('overview');
 const overview = ref(null);
@@ -64,6 +64,13 @@ const busyTool = ref(null);
 const notice = ref(null);
 const newFeedUrl = ref('');
 const addingFeed = ref(false);
+const confirm = ref(null);
+const confirmOpen = computed({
+  get: () => Boolean(confirm.value),
+  set: (value) => {
+    if (!value) confirm.value = null;
+  },
+});
 
 let noticeTimer = null;
 let userTimer = null;
@@ -81,7 +88,17 @@ function notify(message, type = 'info') {
 }
 
 function errorMessage(error) {
-  return error?.data?.error ?? error?.message ?? 'Something went wrong';
+  return error?.data?.error ?? error?.message ?? t('common.error');
+}
+
+function askConfirm({ title, description, confirmLabel, destructive = true, onConfirm }) {
+  confirm.value = { title, description, confirmLabel, destructive, onConfirm };
+}
+
+function runConfirm() {
+  const action = confirm.value?.onConfirm;
+  confirm.value = null;
+  action?.();
 }
 
 /* ------------------------------------------------------------------ load */
@@ -169,17 +186,17 @@ watch(userQuery, () => {
 
 watch(feedQuery, () => {
   clearTimeout(feedTimer);
-  feedTimer = setTimeout(loadFeeds, 250);
+  feedTimer = setTimeout(() => loadFeeds(), 250);
 });
 
 watch(contentQuery, () => {
   clearTimeout(contentTimer);
-  contentTimer = setTimeout(loadContent, 250);
+  contentTimer = setTimeout(() => loadContent(), 250);
 });
 
 watch(translationQuery, () => {
   clearTimeout(translationTimer);
-  translationTimer = setTimeout(loadTranslations, 250);
+  translationTimer = setTimeout(() => loadTranslations(), 250);
 });
 watch(tab, (value) => {
   if (value === 'content' && loadingContent.value) loadContent();
@@ -204,8 +221,21 @@ function schedulePoll() {
 
 /* --------------------------------------------------------------- actions */
 
-async function runMaintenance(action, { confirm, only } = {}) {
-  if (confirm && !window.confirm(confirm)) return;
+function runMaintenance(action, { confirm: confirmMessage, only } = {}) {
+  if (confirmMessage) {
+    askConfirm({
+      title: t('settings.confirmTitle'),
+      description: confirmMessage,
+      confirmLabel: t(`admin.action.${action}`),
+      destructive: ['reindex', 'clear-cache'].includes(action),
+      onConfirm: () => performMaintenance(action, { only }),
+    });
+    return;
+  }
+  performMaintenance(action, { only });
+}
+
+async function performMaintenance(action, { only } = {}) {
   busyTool.value = action;
   try {
     const data = await $fetch('/api/admin/maintenance', {
@@ -224,30 +254,35 @@ async function runMaintenance(action, { confirm, only } = {}) {
 function describeMaintenance(action, result) {
   switch (action) {
     case 'reindex':
-      return 'Embeddings reset — re-indexing in the background';
+      return t('admin.toast.reindexed');
     case 'reclassify':
-      if (result?.started === false) return 'A re-classification is already running';
-      return `Re-classifying ${result?.queued ?? 0} stories in the background`;
+      if (result?.started === false) return t('admin.toast.reclassifyRunning');
+      return t('admin.toast.reclassifying', {
+        count: format.number(result?.queued ?? 0),
+      });
     case 'repair-links':
-      return `Repaired ${result?.repaired ?? 0} link(s), cleared ${result?.cleared ?? 0} notice page(s)`;
+      return t('admin.toast.repaired', {
+        repaired: format.number(result?.repaired ?? 0),
+        cleared: format.number(result?.cleared ?? 0),
+      });
     case 'clear-cache':
       return result?.ok
-        ? `Cache flushed (${result.keys} key${result.keys === 1 ? '' : 's'})`
-        : 'Redis is not reachable';
+        ? t('admin.toast.cacheFlushed', { count: format.number(result.keys) })
+        : t('admin.toast.redisDown');
     case 'refresh-feeds':
-      if (result?.started === false) return 'A refresh is already running';
+      if (result?.started === false) return t('admin.toast.refreshRunning');
       return result?.queued
-        ? `Refreshing ${result.queued} feed(s) in the background`
-        : 'No feeds needed a refresh';
+        ? t('admin.toast.refreshing', { count: format.number(result.queued) })
+        : t('admin.toast.noRefresh');
     case 'retry-content':
-      if (result?.started === false) return 'A retry is already running';
+      if (result?.started === false) return t('admin.toast.retryRunning');
       return result?.queued
-        ? `Re-downloading ${result.queued} article(s)`
-        : 'Nothing is waiting for a retry';
+        ? t('admin.toast.redownloading', { count: format.number(result.queued) })
+        : t('admin.toast.nothingRetry');
     case 'prune-sessions':
-      return 'Expired sessions and reset tokens pruned';
+      return t('admin.toast.pruned');
     default:
-      return 'Done';
+      return t('admin.toast.done');
   }
 }
 
@@ -261,11 +296,13 @@ async function runScheduler(action) {
     if (action === 'run') {
       notify(
         data.refreshed
-          ? `Scheduler refreshed ${data.refreshed} feed(s)`
-          : 'Scheduler pass finished — nothing due'
+          ? t('admin.toast.schedulerRefreshed', {
+              count: format.number(data.refreshed),
+            })
+          : t('admin.toast.schedulerIdle')
       );
     } else {
-      notify(action === 'resume' ? 'Feed polling resumed' : 'Feed polling paused');
+      notify(action === 'resume' ? t('admin.toast.resumed') : t('admin.toast.paused'));
     }
   } catch (error) {
     notify(errorMessage(error), 'error');
@@ -285,8 +322,8 @@ async function toggleRole(entry) {
     });
     notify(
       next === 'admin'
-        ? `${entry.email} is now an admin`
-        : `${entry.email} is now a reader`
+        ? t('admin.toast.nowAdmin', { email: entry.email })
+        : t('admin.toast.nowReader', { email: entry.email })
     );
     await Promise.all([loadUsers(), loadOverview(), loadAudit()]);
   } catch (error) {
@@ -296,12 +333,21 @@ async function toggleRole(entry) {
   }
 }
 
-async function removeUser(entry) {
-  if (!window.confirm(`Delete ${entry.email} and all of their data?`)) return;
+function removeUser(entry) {
+  askConfirm({
+    title: t('settings.confirmTitle'),
+    description: t('admin.confirmDeleteUser', { email: entry.email }),
+    confirmLabel: t('admin.deleteAccount'),
+    destructive: true,
+    onConfirm: () => performRemoveUser(entry),
+  });
+}
+
+async function performRemoveUser(entry) {
   busyId.value = entry.id;
   try {
     await $fetch(`/api/admin/users/${entry.id}`, { method: 'DELETE' });
-    notify(`Deleted ${entry.email}`);
+    notify(t('admin.toast.deletedUser', { email: entry.email }));
     await Promise.all([loadUsers(), loadOverview(), loadAudit()]);
   } catch (error) {
     notify(errorMessage(error), 'error');
@@ -310,14 +356,28 @@ async function removeUser(entry) {
   }
 }
 
-async function revokeSessions(entry) {
-  if (!window.confirm(`Sign ${entry.email} out of every device?`)) return;
+function revokeSessions(entry) {
+  askConfirm({
+    title: t('settings.confirmTitle'),
+    description: t('admin.confirmSignOutUser', { email: entry.email }),
+    confirmLabel: t('admin.signOutEverywhere'),
+    destructive: false,
+    onConfirm: () => performRevokeSessions(entry),
+  });
+}
+
+async function performRevokeSessions(entry) {
   busyId.value = entry.id;
   try {
     const data = await $fetch(`/api/admin/users/${entry.id}/sessions`, {
       method: 'DELETE',
     });
-    notify(`Signed out ${data.revoked} session(s) for ${entry.email}`);
+    notify(
+      t('admin.toast.signedOut', {
+        count: format.number(data.revoked),
+        email: entry.email,
+      })
+    );
     await Promise.all([loadUsers(), loadOverview(), loadAudit()]);
   } catch (error) {
     notify(errorMessage(error), 'error');
@@ -337,8 +397,13 @@ async function refreshFeed(feed) {
     } else {
       notify(
         data.result?.inserted
-          ? `${feed.title || hostOf(feed.url)}: ${data.result.inserted} new items`
-          : `${feed.title || hostOf(feed.url)}: up to date`
+          ? t('admin.toast.feedItems', {
+              name: feed.title || hostOf(feed.url),
+              count: format.number(data.result.inserted),
+            })
+          : t('admin.toast.feedUpToDate', {
+              name: feed.title || hostOf(feed.url),
+            })
       );
     }
     await Promise.all([loadFeeds(), loadOverview()]);
@@ -356,10 +421,11 @@ async function toggleFeedVisibility(feed) {
       method: 'PATCH',
       body: { is_public: !feed.is_public },
     });
+    const name = feed.title || hostOf(feed.url);
     notify(
       feed.is_public
-        ? `${feed.title || hostOf(feed.url)} is no longer on the public page`
-        : `${feed.title || hostOf(feed.url)} is now public`
+        ? t('admin.toast.noLongerPublic', { name })
+        : t('admin.toast.nowPublic', { name })
     );
     await Promise.all([loadFeeds(), loadOverview(), loadAudit()]);
   } catch (error) {
@@ -369,18 +435,24 @@ async function toggleFeedVisibility(feed) {
   }
 }
 
-async function removeFeed(feed) {
-  if (
-    !window.confirm(
-      `Delete "${feed.title || hostOf(feed.url)}" and its ${feed.item_count} stories for every subscriber?`
-    )
-  ) {
-    return;
-  }
+function removeFeed(feed) {
+  askConfirm({
+    title: t('settings.confirmTitle'),
+    description: t('admin.confirmDeleteFeed', {
+      name: feed.title || hostOf(feed.url),
+      count: format.number(feed.item_count),
+    }),
+    confirmLabel: t('admin.deleteFeed'),
+    destructive: true,
+    onConfirm: () => performRemoveFeed(feed),
+  });
+}
+
+async function performRemoveFeed(feed) {
   busyId.value = feed.id;
   try {
     await $fetch(`/api/admin/feeds/${feed.id}`, { method: 'DELETE' });
-    notify('Feed deleted');
+    notify(t('admin.toast.feedDeleted'));
     await Promise.all([loadFeeds(), loadOverview(), loadAudit()]);
   } catch (error) {
     notify(errorMessage(error), 'error');
@@ -400,13 +472,21 @@ async function addFeed() {
     });
     const name = data.feed?.title || hostOf(data.feed?.url || url);
     if (!data.created) {
-      notify(`${name} was already in the shared list`);
+      notify(t('admin.toast.alreadyShared', { name }));
     } else if (data.result?.error) {
-      notify(`${name} added, but the first fetch failed: ${data.result.error}`, 'error');
-    } else {
       notify(
-        `${name} added${data.result?.inserted ? ` — ${data.result.inserted} stories` : ''}`
+        t('admin.toast.addedFetchFailed', { name, error: data.result.error }),
+        'error'
       );
+    } else if (data.result?.inserted) {
+      notify(
+        t('admin.toast.feedAddedStories', {
+          name,
+          count: format.number(data.result.inserted),
+        })
+      );
+    } else {
+      notify(t('admin.toast.feedAdded', { name }));
     }
     newFeedUrl.value = '';
     await Promise.all([loadFeeds(), loadOverview(), loadAudit()]);
@@ -424,8 +504,8 @@ async function retryItem(entry) {
       method: 'POST',
     });
     if (data.result?.error) notify(data.result.error, 'error');
-    else if (data.result?.partial) notify('Only the feed summary was available', 'info');
-    else notify('Article downloaded');
+    else if (data.result?.partial) notify(t('admin.toast.summaryOnly'), 'info');
+    else notify(t('admin.toast.articleDownloaded'));
     await Promise.all([loadContent(), loadOverview(), loadAudit()]);
   } catch (error) {
     notify(errorMessage(error), 'error');
@@ -441,7 +521,7 @@ async function deleteTranslation(entry) {
       method: 'DELETE',
       body: { itemId: entry.itemId, lang: entry.lang },
     });
-    notify('Translation dropped — it rebuilds on the next request');
+    notify(t('admin.toast.translationDropped'));
     await Promise.all([loadTranslations(), loadOverview(), loadAudit()]);
   } catch (error) {
     notify(errorMessage(error), 'error');
@@ -452,42 +532,14 @@ async function deleteTranslation(entry) {
 
 /* -------------------------------------------------------------- helpers */
 
-function formatDate(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
-
-function formatDateTime(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatDay(value) {
-  if (!value) return '—';
-  return new Date(`${value}T12:00:00`).toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
-}
-
 function formatUptime(seconds) {
   if (!seconds && seconds !== 0) return '—';
   const days = Math.floor(seconds / 86400);
   const hours = Math.floor((seconds % 86400) / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
-  if (days) return `${days}d ${hours}h`;
-  if (hours) return `${hours}h ${minutes}m`;
-  return `${minutes}m`;
+  if (days) return `${format.number(days)}d ${format.number(hours)}h`;
+  if (hours) return `${format.number(hours)}h ${format.number(minutes)}m`;
+  return `${format.number(minutes)}m`;
 }
 
 function formatBytes(bytes) {
@@ -499,11 +551,38 @@ function formatBytes(bytes) {
     value /= 1024;
     unit += 1;
   }
-  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+  return `${format.number(value.toFixed(unit === 0 ? 0 : 1))} ${units[unit]}`;
 }
 
+const ACTION_KEYS = {
+  reindex: 'admin.action.reindex',
+  reclassify: 'admin.action.reclassify',
+  'repair-links': 'admin.action.repair-links',
+  'clear-cache': 'admin.action.clear-cache',
+  'refresh-feeds': 'admin.action.refresh-feeds',
+  'retry-content': 'admin.action.retry-content',
+  'prune-sessions': 'admin.action.prune-sessions',
+  'scheduler:run': 'admin.action.scheduler:run',
+  'scheduler:pause': 'admin.action.scheduler:pause',
+  'scheduler:resume': 'admin.action.scheduler:resume',
+};
+
 function actionLabel(action) {
-  return String(action ?? '').replace(/[:-]/g, ' ');
+  const value = String(action ?? '');
+  const key = ACTION_KEYS[value] ?? ACTION_KEYS[value.replace(/^maintenance:/, '')];
+  return key ? t(key) : value.replace(/[:-]/g, ' ');
+}
+
+function formatDate(value) {
+  return format.date(value) || '—';
+}
+
+function formatDateTime(value) {
+  return format.dateTime(value) || '—';
+}
+
+function formatDay(value) {
+  return value ? format.day(`${value}T12:00:00`) || '—' : '—';
 }
 
 const indexPercent = computed(() => {
@@ -522,21 +601,54 @@ const stats = computed(() => {
   const counts = overview.value?.counts;
   if (!counts) return [];
   return [
-    { label: 'Users', value: counts.users, hint: `${counts.admins} admin` },
-    { label: 'Feeds', value: counts.feeds, hint: `${counts.public_feeds} public` },
-    { label: 'Subscriptions', value: counts.subscriptions, hint: 'user ↔ feed' },
-    { label: 'Stories', value: counts.items, hint: `${counts.items_with_content} read here` },
-    { label: 'Read', value: counts.reads, hint: `${counts.favorites} favourites` },
-    { label: 'Translations', value: counts.translations, hint: 'shared rows' },
     {
-      label: 'Sessions',
-      value: counts.sessions,
-      hint: `${counts.session_users} accounts · ${counts.expired_sessions} expired`,
+      label: t('admin.stat.users'),
+      value: counts.users,
+      hint: t('admin.stat.admins', { count: format.number(counts.admins) }),
     },
     {
-      label: 'Feed errors',
+      label: t('admin.stat.feeds'),
+      value: counts.feeds,
+      hint: t('admin.stat.publicFeeds', {
+        count: format.number(counts.public_feeds),
+      }),
+    },
+    {
+      label: t('admin.stat.subscriptions'),
+      value: counts.subscriptions,
+      hint: t('admin.stat.userFeed'),
+    },
+    {
+      label: t('admin.stat.stories'),
+      value: counts.items,
+      hint: t('admin.stat.readHere', {
+        count: format.number(counts.items_with_content),
+      }),
+    },
+    {
+      label: t('admin.stat.read'),
+      value: counts.reads,
+      hint: t('admin.stat.favourites', { count: format.number(counts.favorites) }),
+    },
+    {
+      label: t('admin.stat.translations'),
+      value: counts.translations,
+      hint: t('admin.stat.sharedRows'),
+    },
+    {
+      label: t('admin.stat.sessions'),
+      value: counts.sessions,
+      hint: t('admin.stat.sessionUsers', {
+        accounts: format.number(counts.session_users),
+        expired: format.number(counts.expired_sessions),
+      }),
+    },
+    {
+      label: t('admin.stat.feedErrors'),
       value: counts.failing_feeds,
-      hint: `${counts.never_fetched} never fetched`,
+      hint: t('admin.stat.neverFetched', {
+        count: format.number(counts.never_fetched),
+      }),
     },
   ];
 });
@@ -571,54 +683,63 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1180px] px-4 py-6 pb-24 sm:px-6 sm:py-8 lg:pb-8">
-    <header class="mb-5 flex flex-wrap items-start justify-between gap-3">
+  <div class="mx-auto max-w-[1200px] px-4 py-6 pb-24 sm:px-6 sm:py-8 lg:pb-8">
+    <header class="mb-6 flex flex-wrap items-start justify-between gap-3 border-b pb-5">
       <div class="min-w-0">
-        <p
-          class="mb-1.5 inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-[11.5px] font-semibold text-muted-foreground"
-        >
-          <ShieldCheck class="size-3 text-primary" />
-          Operator area
+        <p class="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
+          <ShieldCheck class="size-4 text-primary" aria-hidden="true" />
+          {{ t('admin.operatorArea') }}
         </p>
-        <h1 class="text-2xl font-bold tracking-tight">Admin dashboard</h1>
-        <p class="mt-1 text-sm text-muted-foreground">
-          Accounts, feeds, content health and the indexing pipeline in one place.
+        <h1 class="mt-2 font-display text-3xl leading-tight font-medium">
+          {{ t('admin.title') }}
+        </h1>
+        <p class="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          {{ t('admin.subtitle') }}
         </p>
       </div>
       <Button variant="outline" size="sm" as-child>
         <NuxtLink to="/reader">
-          <ArrowLeft />
-          Back to reader
+          <ArrowLeft class="rtl:rotate-180" />
+          {{ t('admin.back') }}
         </NuxtLink>
       </Button>
     </header>
 
     <div
       v-if="activeJobs.length"
-      class="mb-4 flex flex-wrap items-center gap-2 rounded-xl border bg-card px-4 py-2.5 text-sm"
+      class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border bg-card px-4 py-3 text-sm"
     >
-      <Loader2 class="size-4 animate-spin text-primary" />
+      <Loader2 class="size-4 animate-spin text-primary" aria-hidden="true" />
       <span
         v-for="job in activeJobs"
         :key="job.name"
         class="text-muted-foreground tabular-nums"
       >
         <span class="font-medium text-foreground">{{ actionLabel(job.name) }}</span>
-        {{ job.done }}/{{ job.total }}
-        <span v-if="job.failed" class="text-destructive">({{ job.failed }} failed)</span>
+        {{
+          job.failed
+            ? t('admin.activeJobFailed', {
+                done: format.number(job.done),
+                total: format.number(job.total),
+                failed: format.number(job.failed),
+              })
+            : t('admin.activeJob', {
+                done: format.number(job.done),
+                total: format.number(job.total),
+              })
+        }}
       </span>
     </div>
 
     <Tabs v-model="tab" default-value="overview">
-      <TabsList class="mb-5 h-auto w-full flex-wrap justify-center gap-1 sm:w-fit sm:justify-start">
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="users">Users</TabsTrigger>
-        <TabsTrigger value="feeds">Feeds</TabsTrigger>
-        <TabsTrigger value="content">Content</TabsTrigger>
-        <TabsTrigger value="system">System</TabsTrigger>
+      <TabsList class="mb-5 h-auto w-full flex-wrap justify-start gap-1 sm:w-fit">
+        <TabsTrigger value="overview">{{ t('admin.tabs.overview') }}</TabsTrigger>
+        <TabsTrigger value="users">{{ t('admin.tabs.users') }}</TabsTrigger>
+        <TabsTrigger value="feeds">{{ t('admin.tabs.feeds') }}</TabsTrigger>
+        <TabsTrigger value="content">{{ t('admin.tabs.content') }}</TabsTrigger>
+        <TabsTrigger value="system">{{ t('admin.tabs.system') }}</TabsTrigger>
       </TabsList>
 
-      <!-- ------------------------------------------------------ overview -->
       <TabsContent value="overview" class="space-y-4">
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div
@@ -626,55 +747,70 @@ onBeforeUnmount(() => {
             :key="stat.label"
             class="rounded-xl border bg-card p-4"
           >
-            <p class="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
-              {{ stat.label }}
+            <p class="text-[13px] text-muted-foreground">{{ stat.label }}</p>
+            <p class="mt-1 font-display text-2xl leading-none font-medium tabular-nums">
+              {{ stat.value !== null && stat.value !== undefined ? format.number(stat.value) : '—' }}
             </p>
-            <p class="mt-1 text-2xl font-bold tabular-nums">{{ stat.value ?? '—' }}</p>
-            <p class="mt-0.5 text-xs text-muted-foreground">{{ stat.hint }}</p>
+            <p class="mt-1.5 text-xs text-muted-foreground">{{ stat.hint }}</p>
           </div>
           <div
             v-if="loadingOverview"
             class="col-span-2 flex items-center gap-2 text-sm text-muted-foreground sm:col-span-4"
           >
-            <Loader2 class="size-4 animate-spin" />
-            Loading totals…
+            <Loader2 class="size-4 animate-spin" aria-hidden="true" />
+            {{ t('admin.loadingTotals') }}
           </div>
         </div>
 
         <div class="grid gap-4 lg:grid-cols-2">
           <section class="rounded-xl border bg-card p-4 sm:p-5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h2 class="text-sm font-semibold">Embedding pipeline</h2>
-                <p class="mt-0.5 text-xs text-muted-foreground">
-                  {{ overview?.index?.model || 'Model loading' }} · dot-product vectors
+                <h2 class="font-display text-lg leading-snug font-medium">
+                  {{ t('admin.pipeline') }}
+                </h2>
+                <p class="mt-0.5 text-[13px] text-muted-foreground">
+                  {{ overview?.index?.model || t('admin.modelLoading') }} ·
+                  {{ t('admin.vectors') }}
                 </p>
               </div>
-              <Badge variant="secondary" class="tabular-nums">{{ indexPercent }}%</Badge>
+              <span class="text-sm font-medium text-primary tabular-nums">
+                {{ format.number(indexPercent) }}%
+              </span>
             </div>
-            <dl class="mt-3 grid grid-cols-2 gap-2 text-sm">
+            <dl class="mt-4 grid grid-cols-2 gap-4 text-sm">
               <div>
-                <dt class="text-xs text-muted-foreground">Headlines</dt>
-                <dd class="tabular-nums">
-                  <span class="font-medium">{{ overview?.index?.embedded ?? 0 }}</span>
-                  / {{ overview?.index?.total ?? 0 }}
-                  <span class="text-xs text-muted-foreground">
-                    ({{ overview?.index?.pending ?? 0 }} pending)
+                <dt class="text-[13px] text-muted-foreground">{{ t('admin.headlines') }}</dt>
+                <dd class="mt-0.5 tabular-nums">
+                  <span class="font-medium">{{ format.number(overview?.index?.embedded ?? 0) }}</span>
+                  / {{ format.number(overview?.index?.total ?? 0) }}
+                  <span class="block text-xs text-muted-foreground">
+                    {{
+                      t('admin.pendingCount', {
+                        count: format.number(overview?.index?.pending ?? 0),
+                      })
+                    }}
                   </span>
                 </dd>
               </div>
               <div>
-                <dt class="text-xs text-muted-foreground">Full articles · {{ bodyPercent }}%</dt>
-                <dd class="tabular-nums">
-                  <span class="font-medium">{{ overview?.index?.contentEmbedded ?? 0 }}</span>
-                  / {{ overview?.index?.contentTotal ?? 0 }}
-                  <span class="text-xs text-muted-foreground">
-                    ({{ overview?.index?.contentPending ?? 0 }} pending)
+                <dt class="text-[13px] text-muted-foreground">
+                  {{ t('admin.fullArticles', { percent: format.number(bodyPercent) }) }}
+                </dt>
+                <dd class="mt-0.5 tabular-nums">
+                  <span class="font-medium">{{ format.number(overview?.index?.contentEmbedded ?? 0) }}</span>
+                  / {{ format.number(overview?.index?.contentTotal ?? 0) }}
+                  <span class="block text-xs text-muted-foreground">
+                    {{
+                      t('admin.pendingCount', {
+                        count: format.number(overview?.index?.contentPending ?? 0),
+                      })
+                    }}
                   </span>
                 </dd>
               </div>
             </dl>
-            <p v-if="overview?.index?.error" class="mt-2 text-xs text-destructive">
+            <p v-if="overview?.index?.error" class="mt-2 text-[13px] text-destructive" role="alert">
               {{ overview.index.error }}
             </p>
             <div class="mt-4 flex flex-wrap gap-2">
@@ -684,52 +820,61 @@ onBeforeUnmount(() => {
                 :disabled="busyTool === 'reclassify'"
                 @click="runMaintenance('reclassify')"
               >
-                <Sparkles :class="cn(busyTool === 'reclassify' && 'animate-spin')" />
-                Re-classify topics
+                <Tag :class="cn(busyTool === 'reclassify' && 'animate-spin')" />
+                {{ t('admin.reclassify') }}
               </Button>
               <Button
                 variant="outline"
                 size="sm"
                 :disabled="busyTool === 'reindex'"
-                @click="
-                  runMaintenance('reindex', {
-                    confirm:
-                      'Reset every embedding and re-index all stories? This runs in the background.',
-                  })
-                "
+                @click="runMaintenance('reindex', { confirm: t('admin.reindexConfirm') })"
               >
                 <RotateCcw :class="cn(busyTool === 'reindex' && 'animate-spin')" />
-                Reset &amp; re-index
+                {{ t('admin.reindex') }}
               </Button>
             </div>
           </section>
 
           <section class="rounded-xl border bg-card p-4 sm:p-5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h2 class="text-sm font-semibold">Feed scheduler</h2>
-                <p class="mt-0.5 text-xs text-muted-foreground">
-                  Polls each feed on its subscribers' fastest interval.
+                <h2 class="font-display text-lg leading-snug font-medium">
+                  {{ t('admin.scheduler') }}
+                </h2>
+                <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                  {{ t('admin.schedulerHint') }}
                 </p>
               </div>
-              <Badge :variant="overview?.scheduler?.enabled ? 'secondary' : 'outline'">
-                {{ overview?.scheduler?.enabled ? 'running' : 'paused' }}
-              </Badge>
+              <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span
+                  :class="cn(
+                    'size-1.5 rounded-full',
+                    overview?.scheduler?.enabled ? 'bg-primary' : 'bg-muted-foreground/40'
+                  )"
+                  aria-hidden="true"
+                />
+                {{ overview?.scheduler?.enabled ? t('admin.running') : t('admin.paused') }}
+              </span>
             </div>
             <p class="mt-3 text-sm text-muted-foreground">
-              Last pass:
+              {{ t('admin.lastPass') }}
               <span class="text-foreground">
                 {{
                   overview?.scheduler?.lastRunAt
                     ? formatDateTime(overview.scheduler.lastRunAt)
-                    : 'not yet'
+                    : t('admin.notYet')
                 }}
               </span>
               ·
-              <span class="tabular-nums">{{ overview?.scheduler?.lastRefreshed ?? 0 }}</span>
-              feed(s)
+              <span class="tabular-nums">
+                {{
+                  t('admin.feedsCount', {
+                    count: format.number(overview?.scheduler?.lastRefreshed ?? 0),
+                  })
+                }}
+              </span>
             </p>
-            <p v-if="overview?.scheduler?.lastError" class="mt-1 text-xs text-destructive">
+            <p v-if="overview?.scheduler?.lastError" class="mt-1 text-[13px] text-destructive" role="alert">
               {{ overview.scheduler.lastError }}
             </p>
             <div class="mt-4 flex flex-wrap gap-2">
@@ -739,8 +884,8 @@ onBeforeUnmount(() => {
                 :disabled="busyTool === 'scheduler:run'"
                 @click="runScheduler('run')"
               >
-                <Play :class="cn(busyTool === 'scheduler:run' && 'animate-pulse')" />
-                Run a pass now
+                <Play :class="cn(busyTool === 'scheduler:run' && 'animate-spin')" />
+                {{ t('admin.runPass') }}
               </Button>
               <Button
                 variant="outline"
@@ -750,7 +895,11 @@ onBeforeUnmount(() => {
               >
                 <Pause v-if="overview?.scheduler?.enabled" />
                 <Play v-else />
-                {{ overview?.scheduler?.enabled ? 'Pause polling' : 'Resume polling' }}
+                {{
+                  overview?.scheduler?.enabled
+                    ? t('admin.pausePolling')
+                    : t('admin.resumePolling')
+                }}
               </Button>
               <Button
                 variant="ghost"
@@ -759,7 +908,7 @@ onBeforeUnmount(() => {
                 @click="runMaintenance('prune-sessions')"
               >
                 <Eraser />
-                Prune sessions
+                {{ t('admin.pruneSessions') }}
               </Button>
             </div>
           </section>
@@ -767,11 +916,13 @@ onBeforeUnmount(() => {
 
         <div class="grid gap-4 lg:grid-cols-2">
           <section class="rounded-xl border bg-card p-4 sm:p-5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h2 class="text-sm font-semibold">Article library</h2>
-                <p class="mt-0.5 text-xs text-muted-foreground">
-                  Bodies downloaded once, then shared by every reader.
+                <h2 class="font-display text-lg leading-snug font-medium">
+                  {{ t('admin.articleLibrary') }}
+                </h2>
+                <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                  {{ t('admin.articleLibraryHint') }}
                 </p>
               </div>
               <Button
@@ -781,37 +932,45 @@ onBeforeUnmount(() => {
                 @click="runMaintenance('retry-content')"
               >
                 <RefreshCw :class="cn(busyTool === 'retry-content' && 'animate-spin')" />
-                Retry failures
+                {{ t('admin.retryFailures') }}
               </Button>
             </div>
-            <dl class="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+            <dl class="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
               <div>
-                <dt class="text-xs text-muted-foreground">Full</dt>
-                <dd class="font-medium tabular-nums">{{ overview?.content?.full ?? 0 }}</dd>
+                <dt class="text-[13px] text-muted-foreground">{{ t('admin.full') }}</dt>
+                <dd class="mt-0.5 font-medium tabular-nums">
+                  {{ format.number(overview?.content?.full ?? 0) }}
+                </dd>
               </div>
               <div>
-                <dt class="text-xs text-muted-foreground">Preview only</dt>
-                <dd class="font-medium tabular-nums">{{ overview?.content?.partial ?? 0 }}</dd>
+                <dt class="text-[13px] text-muted-foreground">{{ t('admin.previewOnly') }}</dt>
+                <dd class="mt-0.5 font-medium tabular-nums">
+                  {{ format.number(overview?.content?.partial ?? 0) }}
+                </dd>
               </div>
               <div>
-                <dt class="text-xs text-muted-foreground">Failed</dt>
-                <dd class="font-medium tabular-nums">{{ overview?.content?.failed ?? 0 }}</dd>
+                <dt class="text-[13px] text-muted-foreground">{{ t('admin.failed') }}</dt>
+                <dd class="mt-0.5 font-medium tabular-nums">
+                  {{ format.number(overview?.content?.failed ?? 0) }}
+                </dd>
               </div>
               <div>
-                <dt class="text-xs text-muted-foreground">Blocked</dt>
-                <dd class="font-medium tabular-nums">{{ overview?.content?.blocked ?? 0 }}</dd>
+                <dt class="text-[13px] text-muted-foreground">{{ t('admin.blocked') }}</dt>
+                <dd class="mt-0.5 font-medium tabular-nums">
+                  {{ format.number(overview?.content?.blocked ?? 0) }}
+                </dd>
               </div>
             </dl>
-            <div class="mt-3 flex flex-wrap items-center gap-2 border-t pt-3 text-xs">
-              <TriangleAlert class="size-3.5 text-muted-foreground" />
+            <div class="mt-4 flex flex-wrap items-center gap-2 border-t pt-3 text-xs">
+              <TriangleAlert class="size-3.5 text-muted-foreground" aria-hidden="true" />
               <span class="text-muted-foreground">
-                Broken links
-                <span class="tabular-nums text-foreground">
-                  {{ overview?.brokenLinks?.wrapped ?? 0 }}
+                {{ t('admin.brokenLinks') }}
+                <span class="text-foreground tabular-nums">
+                  {{ format.number(overview?.brokenLinks?.wrapped ?? 0) }}
                 </span>
-                · notice pages
-                <span class="tabular-nums text-foreground">
-                  {{ overview?.brokenLinks?.notices ?? 0 }}
+                · {{ t('admin.noticePages') }}
+                <span class="text-foreground tabular-nums">
+                  {{ format.number(overview?.brokenLinks?.notices ?? 0) }}
                 </span>
               </span>
               <Button
@@ -822,38 +981,42 @@ onBeforeUnmount(() => {
                 @click="runMaintenance('repair-links')"
               >
                 <Wrench :class="cn(busyTool === 'repair-links' && 'animate-spin')" />
-                Repair links
+                {{ t('admin.repairLinks') }}
               </Button>
             </div>
           </section>
 
           <section class="rounded-xl border bg-card">
-            <div class="flex items-center justify-between border-b px-4 py-3">
-              <h2 class="flex items-center gap-1.5 text-sm font-semibold">
-                <Activity class="size-4 text-muted-foreground" />
-                Last 7 days
+            <div class="flex items-center justify-between border-b px-4 py-3.5">
+              <h2 class="flex items-center gap-2 font-display text-lg leading-snug font-medium">
+                <Activity class="size-4 text-muted-foreground" aria-hidden="true" />
+                {{ t('admin.last7') }}
               </h2>
-              <Badge variant="secondary">activity</Badge>
             </div>
             <ul class="divide-y">
               <li
                 v-for="day in overview?.activity ?? []"
                 :key="day.day"
-                class="flex items-center gap-3 px-4 py-2.5 text-sm"
+                class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm"
               >
-                <span class="flex-1 text-muted-foreground">{{ formatDay(day.day) }}</span>
-                <Badge variant="secondary" class="tabular-nums">
-                  {{ day.items }} stories
-                </Badge>
+                <span class="min-w-24 flex-1 text-muted-foreground">{{ formatDay(day.day) }}</span>
+                <span class="text-xs text-foreground tabular-nums">
+                  {{ t('admin.storiesCount', { count: format.number(day.items) }) }}
+                </span>
                 <span class="text-xs text-muted-foreground tabular-nums">
-                  {{ day.accounts }} accounts · {{ day.translations }} translations
+                  {{
+                    t('admin.accountsTranslations', {
+                      accounts: format.number(day.accounts),
+                      translations: format.number(day.translations),
+                    })
+                  }}
                 </span>
               </li>
               <li
                 v-if="!overview?.activity?.length"
                 class="px-4 py-6 text-center text-sm text-muted-foreground"
               >
-                No activity recorded yet.
+                {{ t('admin.noActivity') }}
               </li>
             </ul>
           </section>
@@ -861,10 +1024,10 @@ onBeforeUnmount(() => {
 
         <div class="grid gap-4 lg:grid-cols-2">
           <section class="rounded-xl border bg-card">
-            <div class="border-b px-4 py-3">
-              <h2 class="flex items-center gap-1.5 text-sm font-semibold">
-                <Users class="size-4 text-muted-foreground" />
-                Newest accounts
+            <div class="border-b px-4 py-3.5">
+              <h2 class="flex items-center gap-2 font-display text-lg leading-snug font-medium">
+                <Users class="size-4 text-muted-foreground" aria-hidden="true" />
+                {{ t('admin.newestAccounts') }}
               </h2>
             </div>
             <ul class="divide-y">
@@ -879,9 +1042,9 @@ onBeforeUnmount(() => {
                   </p>
                   <p class="truncate text-xs text-muted-foreground">{{ entry.email }}</p>
                 </div>
-                <Badge v-if="entry.role === 'admin'" variant="secondary" class="text-[11px]">
-                  admin
-                </Badge>
+                <span v-if="entry.role === 'admin'" class="text-xs text-muted-foreground">
+                  {{ t('admin.adminRole') }}
+                </span>
                 <span class="shrink-0 text-xs text-muted-foreground">
                   {{ formatDate(entry.createdAt) }}
                 </span>
@@ -890,16 +1053,16 @@ onBeforeUnmount(() => {
                 v-if="!overview?.recentUsers?.length"
                 class="px-4 py-6 text-center text-sm text-muted-foreground"
               >
-                No accounts yet.
+                {{ t('admin.noAccounts') }}
               </li>
             </ul>
           </section>
 
           <section class="rounded-xl border bg-card">
-            <div class="flex items-center justify-between border-b px-4 py-3">
-              <h2 class="flex items-center gap-1.5 text-sm font-semibold">
-                <TriangleAlert class="size-4 text-destructive" />
-                Feeds with errors
+            <div class="flex items-center justify-between gap-2 border-b px-4 py-3.5">
+              <h2 class="flex items-center gap-2 font-display text-lg leading-snug font-medium">
+                <TriangleAlert class="size-4 text-destructive" aria-hidden="true" />
+                {{ t('admin.feedsWithErrors') }}
               </h2>
               <Button
                 variant="outline"
@@ -908,7 +1071,7 @@ onBeforeUnmount(() => {
                 @click="runMaintenance('refresh-feeds', { only: 'failing' })"
               >
                 <RefreshCw :class="cn(busyTool === 'refresh-feeds' && 'animate-spin')" />
-                Retry all
+                {{ t('admin.retryAll') }}
               </Button>
             </div>
             <ul class="divide-y">
@@ -922,16 +1085,20 @@ onBeforeUnmount(() => {
                     {{ feed.title || hostOf(feed.url) }}
                   </p>
                   <p class="truncate text-xs text-destructive">{{ feed.last_error }}</p>
-                  <p class="text-[11px] text-muted-foreground">
-                    {{ feed.subscriber_count }} subscriber(s) · last try
-                    {{ formatDateTime(feed.last_attempt_at || feed.last_fetched_at) }}
+                  <p class="text-xs text-muted-foreground">
+                    {{
+                      t('admin.subscribersLastTry', {
+                        count: format.number(feed.subscriber_count),
+                        time: formatDateTime(feed.last_attempt_at || feed.last_fetched_at),
+                      })
+                    }}
                   </p>
                 </div>
                 <Button
                   variant="ghost"
                   size="icon-sm"
                   :disabled="busyId === feed.id"
-                  aria-label="Refresh feed"
+                  :aria-label="t('settings.refreshFeedAria')"
                   @click="refreshFeed(feed)"
                 >
                   <RefreshCw :class="cn(busyId === feed.id && 'animate-spin')" />
@@ -941,19 +1108,21 @@ onBeforeUnmount(() => {
                 v-if="!overview?.failingFeeds?.length"
                 class="px-4 py-6 text-center text-sm text-muted-foreground"
               >
-                Every feed is fetching cleanly.
+                {{ t('admin.everyFeedClean') }}
               </li>
             </ul>
           </section>
         </div>
 
         <section class="rounded-xl border bg-card">
-          <div class="flex items-center justify-between border-b px-4 py-3">
-            <h2 class="flex items-center gap-1.5 text-sm font-semibold">
-              <Gauge class="size-4 text-muted-foreground" />
-              Recent operator activity
+          <div class="flex items-center justify-between gap-2 border-b px-4 py-3.5">
+            <h2 class="flex items-center gap-2 font-display text-lg leading-snug font-medium">
+              <Gauge class="size-4 text-muted-foreground" aria-hidden="true" />
+              {{ t('admin.recentActivity') }}
             </h2>
-            <Button variant="ghost" size="sm" @click="tab = 'system'">Full log</Button>
+            <Button variant="ghost" size="sm" @click="tab = 'system'">
+              {{ t('admin.fullLog') }}
+            </Button>
           </div>
           <ul class="divide-y">
             <li
@@ -974,32 +1143,33 @@ onBeforeUnmount(() => {
               v-if="!overview?.audit?.length"
               class="px-4 py-6 text-center text-sm text-muted-foreground"
             >
-              Nothing recorded yet.
+              {{ t('admin.nothingRecorded') }}
             </li>
           </ul>
         </section>
       </TabsContent>
 
-      <!-- --------------------------------------------------------- users -->
       <TabsContent value="users" class="space-y-4">
         <div class="relative flex items-center">
           <Search
-            class="pointer-events-none absolute start-2.5 size-3.5 text-muted-foreground"
+            class="pointer-events-none absolute start-3 size-4 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
             v-model="userQuery"
             type="search"
-            placeholder="Search accounts by email or name"
-            aria-label="Search accounts"
-            class="h-9 ps-8 text-sm"
+            :placeholder="t('admin.searchAccountsPlaceholder')"
+            :aria-label="t('admin.searchAccountsAria')"
+            class="ps-9"
           />
         </div>
 
         <section class="rounded-xl border bg-card">
-          <div class="flex items-center justify-between border-b px-4 py-3">
-            <h2 class="text-sm font-semibold">Accounts</h2>
-            <Badge variant="secondary" class="tabular-nums">{{ users.length }}</Badge>
+          <div class="flex items-center justify-between gap-2 border-b px-4 py-3.5">
+            <h2 class="text-sm font-medium">{{ t('admin.accounts') }}</h2>
+            <span class="text-xs text-muted-foreground tabular-nums">
+              {{ format.number(users.length) }}
+            </span>
           </div>
           <ul class="divide-y">
             <li
@@ -1008,38 +1178,42 @@ onBeforeUnmount(() => {
               class="flex flex-wrap items-center gap-3 px-4 py-3"
             >
               <div class="min-w-0 flex-1 basis-48">
-                <p class="flex items-center gap-2 truncate text-sm font-medium">
-                  {{ entry.displayName || entry.email }}
-                  <Badge
-                    :variant="entry.role === 'admin' ? 'default' : 'secondary'"
-                    class="text-[11px]"
-                  >
-                    {{ entry.role }}
-                  </Badge>
-                  <span v-if="entry.id === user?.id" class="text-[11px] text-muted-foreground">
-                    you
+                <p class="flex flex-wrap items-center gap-2 text-sm font-medium">
+                  <span class="truncate">{{ entry.displayName || entry.email }}</span>
+                  <span class="text-xs font-normal text-muted-foreground">
+                    {{ t(entry.role === 'admin' ? 'settings.roleAdmin' : 'settings.roleUser') }}
+                  </span>
+                  <span v-if="entry.id === user?.id" class="text-xs font-normal text-muted-foreground">
+                    {{ t('admin.you') }}
                   </span>
                 </p>
                 <p class="truncate text-xs text-muted-foreground">
-                  {{ entry.email }} · joined {{ formatDate(entry.createdAt) }}
+                  {{ entry.email }} ·
+                  {{ t('admin.joined', { date: formatDate(entry.createdAt) }) }}
                 </p>
-                <p v-if="entry.lastSessionAt" class="text-[11px] text-muted-foreground">
-                  last sign-in {{ formatDateTime(entry.lastSessionAt) }}
+                <p v-if="entry.lastSessionAt" class="text-xs text-muted-foreground">
+                  {{ t('admin.lastSignIn', { time: formatDateTime(entry.lastSessionAt) }) }}
                 </p>
               </div>
 
-              <dl class="flex items-center gap-3 text-xs text-muted-foreground">
-                <div class="text-center">
-                  <dt class="text-[10px] uppercase">Feeds</dt>
-                  <dd class="tabular-nums text-foreground">{{ entry.feedCount }}</dd>
+              <dl class="flex items-center gap-4 text-xs text-muted-foreground">
+                <div>
+                  <dt>{{ t('admin.feeds') }}</dt>
+                  <dd class="mt-0.5 text-sm text-foreground tabular-nums">
+                    {{ format.number(entry.feedCount) }}
+                  </dd>
                 </div>
-                <div class="text-center">
-                  <dt class="text-[10px] uppercase">Read</dt>
-                  <dd class="tabular-nums text-foreground">{{ entry.readCount }}</dd>
+                <div>
+                  <dt>{{ t('admin.read') }}</dt>
+                  <dd class="mt-0.5 text-sm text-foreground tabular-nums">
+                    {{ format.number(entry.readCount) }}
+                  </dd>
                 </div>
-                <div class="text-center">
-                  <dt class="text-[10px] uppercase">Stars</dt>
-                  <dd class="tabular-nums text-foreground">{{ entry.favoriteCount }}</dd>
+                <div>
+                  <dt>{{ t('admin.stars') }}</dt>
+                  <dd class="mt-0.5 text-sm text-foreground tabular-nums">
+                    {{ format.number(entry.favoriteCount) }}
+                  </dd>
                 </div>
               </dl>
 
@@ -1052,14 +1226,14 @@ onBeforeUnmount(() => {
                 >
                   <UserCog />
                   <span class="hidden sm:inline">
-                    {{ entry.role === 'admin' ? 'Make reader' : 'Make admin' }}
+                    {{ entry.role === 'admin' ? t('admin.makeReader') : t('admin.makeAdmin') }}
                   </span>
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon-sm"
                   :disabled="busyId === entry.id || entry.id === user?.id"
-                  aria-label="Sign out everywhere"
+                  :aria-label="t('admin.signOutEverywhere')"
                   @click="revokeSessions(entry)"
                 >
                   <LogOut />
@@ -1069,7 +1243,7 @@ onBeforeUnmount(() => {
                   size="icon-sm"
                   class="hover:text-destructive"
                   :disabled="busyId === entry.id || entry.id === user?.id"
-                  aria-label="Delete account"
+                  :aria-label="t('admin.deleteAccount')"
                   @click="removeUser(entry)"
                 >
                   <Trash2 />
@@ -1080,63 +1254,66 @@ onBeforeUnmount(() => {
               v-if="!loadingUsers && !users.length"
               class="px-4 py-6 text-center text-sm text-muted-foreground"
             >
-              No accounts match your search.
+              {{ t('admin.noAccountMatches') }}
             </li>
             <li
               v-if="loadingUsers"
               class="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground"
             >
-              <Loader2 class="size-4 animate-spin" />
-              Loading accounts…
+              <Loader2 class="size-4 animate-spin" aria-hidden="true" />
+              {{ t('admin.loadingAccounts') }}
             </li>
           </ul>
         </section>
       </TabsContent>
 
-      <!-- --------------------------------------------------------- feeds -->
       <TabsContent value="feeds" class="space-y-4">
         <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="text-sm font-semibold">Add a shared feed</h2>
-          <p class="mt-0.5 text-xs text-muted-foreground">
-            Paste a feed URL or a site address. The story and its vectors are stored once and
-            shared by every subscriber; use the globe icon to publish it.
+          <h2 class="text-sm font-medium">{{ t('admin.addSharedFeed') }}</h2>
+          <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+            {{ t('admin.addSharedHint') }}
           </p>
           <form class="mt-3 flex flex-col gap-2 sm:flex-row" @submit.prevent="addFeed">
             <Input
               v-model="newFeedUrl"
               type="url"
               placeholder="https://example.com/feed"
-              aria-label="New feed URL"
-              class="h-9 text-sm"
+              :aria-label="t('admin.newFeedAria')"
               :disabled="addingFeed"
             />
-            <Button type="submit" size="sm" class="h-9 shrink-0" :disabled="addingFeed || !newFeedUrl.trim()">
+            <Button
+              type="submit"
+              class="shrink-0"
+              :disabled="addingFeed || !newFeedUrl.trim()"
+            >
               <Loader2 v-if="addingFeed" class="animate-spin" />
               <Plus v-else />
-              Add feed
+              {{ t('admin.addFeed') }}
             </Button>
           </form>
         </section>
 
         <div class="relative flex items-center">
           <Search
-            class="pointer-events-none absolute start-2.5 size-3.5 text-muted-foreground"
+            class="pointer-events-none absolute start-3 size-4 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
             v-model="feedQuery"
             type="search"
-            placeholder="Search feeds by title or URL"
-            aria-label="Search feeds"
-            class="h-9 ps-8 text-sm"
+            :placeholder="t('admin.searchFeedsPlaceholder')"
+            :aria-label="t('admin.searchFeeds')"
+            class="ps-9"
           />
         </div>
 
         <section class="rounded-xl border bg-card">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-            <h2 class="text-sm font-semibold">
-              Shared feeds
-              <span class="ms-1 text-muted-foreground tabular-nums">({{ feeds.length }})</span>
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5">
+            <h2 class="text-sm font-medium">
+              {{ t('admin.sharedFeeds') }}
+              <span class="ms-1 text-muted-foreground tabular-nums">
+                ({{ format.number(feeds.length) }})
+              </span>
             </h2>
             <div class="flex flex-wrap gap-2">
               <Button
@@ -1146,7 +1323,7 @@ onBeforeUnmount(() => {
                 @click="runMaintenance('refresh-feeds', { only: 'failing' })"
               >
                 <RefreshCw :class="cn(busyTool === 'refresh-feeds' && 'animate-spin')" />
-                Failing only
+                {{ t('admin.failingOnly') }}
               </Button>
               <Button
                 variant="outline"
@@ -1155,7 +1332,7 @@ onBeforeUnmount(() => {
                 @click="runMaintenance('refresh-feeds')"
               >
                 <RefreshCw />
-                Refresh all
+                {{ t('admin.refreshAll') }}
               </Button>
             </div>
           </div>
@@ -1166,20 +1343,29 @@ onBeforeUnmount(() => {
               class="flex flex-wrap items-center gap-3 px-4 py-3"
             >
               <div class="min-w-0 flex-1 basis-48">
-                <p class="flex items-center gap-2 truncate text-sm font-medium">
-                  {{ feed.title || hostOf(feed.url) }}
-                  <Badge v-if="feed.is_public" variant="secondary" class="text-[11px]">
-                    public
-                  </Badge>
-                  <Badge v-else-if="feed.last_error" variant="destructive" class="text-[11px]">
-                    error
-                  </Badge>
+                <p class="flex flex-wrap items-center gap-2 text-sm font-medium">
+                  <span class="truncate">{{ feed.title || hostOf(feed.url) }}</span>
+                  <span v-if="feed.is_public" class="text-xs font-normal text-primary">
+                    {{ t('admin.public') }}
+                  </span>
+                  <span v-else-if="feed.last_error" class="text-xs font-normal text-destructive">
+                    {{ t('admin.error') }}
+                  </span>
                 </p>
                 <p class="truncate text-xs text-muted-foreground">
-                  {{ hostOf(feed.url) }} · last try
-                  {{ formatDateTime(feed.last_attempt_at || feed.last_fetched_at) }}
+                  {{ hostOf(feed.url) }} ·
+                  {{
+                    t('admin.lastTry', {
+                      time: formatDateTime(feed.last_attempt_at || feed.last_fetched_at),
+                    })
+                  }}
                   <template v-if="feed.min_interval_minutes">
-                    · every {{ feed.min_interval_minutes }}m
+                    ·
+                    {{
+                      t('admin.everyMinutes', {
+                        minutes: format.number(feed.min_interval_minutes),
+                      })
+                    }}
                   </template>
                 </p>
                 <p v-if="feed.last_error" class="truncate text-xs text-destructive">
@@ -1187,14 +1373,18 @@ onBeforeUnmount(() => {
                 </p>
               </div>
 
-              <dl class="flex items-center gap-3 text-xs text-muted-foreground">
-                <div class="text-center">
-                  <dt class="text-[10px] uppercase">Subs</dt>
-                  <dd class="tabular-nums text-foreground">{{ feed.subscriber_count }}</dd>
+              <dl class="flex items-center gap-4 text-xs text-muted-foreground">
+                <div>
+                  <dt>{{ t('admin.subs') }}</dt>
+                  <dd class="mt-0.5 text-sm text-foreground tabular-nums">
+                    {{ format.number(feed.subscriber_count) }}
+                  </dd>
                 </div>
-                <div class="text-center">
-                  <dt class="text-[10px] uppercase">Stories</dt>
-                  <dd class="tabular-nums text-foreground">{{ feed.item_count }}</dd>
+                <div>
+                  <dt>{{ t('admin.stories') }}</dt>
+                  <dd class="mt-0.5 text-sm text-foreground tabular-nums">
+                    {{ format.number(feed.item_count) }}
+                  </dd>
                 </div>
               </dl>
 
@@ -1203,7 +1393,9 @@ onBeforeUnmount(() => {
                   variant="ghost"
                   size="icon-sm"
                   :disabled="busyId === feed.id"
-                  :aria-label="feed.is_public ? 'Remove from public page' : 'Make public'"
+                  :aria-label="
+                    feed.is_public ? t('admin.removePublic') : t('admin.makePublic')
+                  "
                   @click="toggleFeedVisibility(feed)"
                 >
                   <Globe :class="cn(feed.is_public && 'text-primary')" />
@@ -1212,7 +1404,7 @@ onBeforeUnmount(() => {
                   variant="ghost"
                   size="icon-sm"
                   :disabled="busyId === feed.id"
-                  aria-label="Refresh feed"
+                  :aria-label="t('settings.refreshFeedAria')"
                   @click="refreshFeed(feed)"
                 >
                   <RefreshCw :class="cn(busyId === feed.id && 'animate-spin')" />
@@ -1222,7 +1414,7 @@ onBeforeUnmount(() => {
                   size="icon-sm"
                   class="hover:text-destructive"
                   :disabled="busyId === feed.id || feed.is_public"
-                  aria-label="Delete feed"
+                  :aria-label="t('admin.deleteFeed')"
                   @click="removeFeed(feed)"
                 >
                   <Trash2 />
@@ -1233,27 +1425,26 @@ onBeforeUnmount(() => {
               v-if="!loadingFeeds && !feeds.length"
               class="px-4 py-6 text-center text-sm text-muted-foreground"
             >
-              No feeds match your search.
+              {{ t('admin.noFeedsMatch') }}
             </li>
             <li
               v-if="loadingFeeds"
               class="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground"
             >
-              <Loader2 class="size-4 animate-spin" />
-              Loading feeds…
+              <Loader2 class="size-4 animate-spin" aria-hidden="true" />
+              {{ t('admin.loadingFeeds') }}
             </li>
           </ul>
         </section>
       </TabsContent>
 
-      <!-- ------------------------------------------------------- content -->
       <TabsContent value="content" class="space-y-4">
         <section class="rounded-xl border bg-card">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5">
             <div>
-              <h2 class="text-sm font-semibold">Failed downloads</h2>
-              <p class="mt-0.5 text-xs text-muted-foreground">
-                Stories that fell back to a summary preview or a publisher block.
+              <h2 class="text-sm font-medium">{{ t('admin.failedDownloads') }}</h2>
+              <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                {{ t('admin.failedDownloadsHint') }}
               </p>
             </div>
             <Button
@@ -1263,22 +1454,24 @@ onBeforeUnmount(() => {
               @click="runMaintenance('retry-content')"
             >
               <RefreshCw :class="cn(busyTool === 'retry-content' && 'animate-spin')" />
-              Retry next 6
+              {{ t('admin.retryNext') }}
             </Button>
           </div>
 
-          <div class="relative flex items-center border-b px-4 py-3">
-            <Search
-              class="pointer-events-none absolute start-6 size-3.5 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              v-model="contentQuery"
-              type="search"
-              placeholder="Search failures by title or message"
-              aria-label="Search failures"
-              class="h-9 ps-8 text-sm"
-            />
+          <div class="border-b px-4 py-3">
+            <div class="relative flex items-center">
+              <Search
+                class="pointer-events-none absolute start-3 size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                v-model="contentQuery"
+                type="search"
+                :placeholder="t('admin.searchFailuresPlaceholder')"
+                :aria-label="t('admin.searchFailuresAria')"
+                class="ps-9"
+              />
+            </div>
           </div>
 
           <ul class="divide-y">
@@ -1296,16 +1489,23 @@ onBeforeUnmount(() => {
                   {{ entry.error }}
                 </p>
               </div>
-              <Badge :variant="entry.partial ? 'secondary' : 'destructive'" class="text-[11px]">
-                {{ entry.partial ? 'preview' : 'failed' }}
-              </Badge>
+              <span
+                :class="
+                  cn(
+                    'text-xs',
+                    entry.partial ? 'text-muted-foreground' : 'text-destructive'
+                  )
+                "
+              >
+                {{ entry.partial ? t('admin.preview') : t('admin.failed') }}
+              </span>
               <div class="flex items-center gap-1">
                 <Button variant="ghost" size="icon-sm" as-child>
                   <a
                     :href="entry.link"
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label="Open original"
+                    :aria-label="t('admin.openOriginal')"
                   >
                     <ExternalLink />
                   </a>
@@ -1318,7 +1518,7 @@ onBeforeUnmount(() => {
                 >
                   <Loader2 v-if="busyId === entry.id" class="animate-spin" />
                   <RefreshCw v-else />
-                  <span class="hidden sm:inline">Retry</span>
+                  <span class="hidden sm:inline">{{ t('admin.retry') }}</span>
                 </Button>
               </div>
             </li>
@@ -1326,53 +1526,50 @@ onBeforeUnmount(() => {
               v-if="!loadingContent && !content.length"
               class="px-4 py-6 text-center text-sm text-muted-foreground"
             >
-              Every opened story downloaded cleanly.
+              {{ t('admin.allDownloaded') }}
             </li>
             <li
               v-if="loadingContent"
               class="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground"
             >
-              <Loader2 class="size-4 animate-spin" />
-              Loading queue…
+              <Loader2 class="size-4 animate-spin" aria-hidden="true" />
+              {{ t('admin.loadingQueue') }}
             </li>
           </ul>
         </section>
 
         <section class="rounded-xl border bg-card">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5">
             <div>
-              <h2 class="flex items-center gap-1.5 text-sm font-semibold">
-                <Languages class="size-4 text-muted-foreground" />
-                Translations
+              <h2 class="flex items-center gap-2 text-sm font-medium">
+                <Languages class="size-4 text-muted-foreground" aria-hidden="true" />
+                {{ t('admin.translations') }}
               </h2>
-              <p class="mt-0.5 text-xs text-muted-foreground">
-                One row per story and language, shared by every reader.
+              <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                {{ t('admin.translationsHint') }}
               </p>
             </div>
-            <div class="flex items-center gap-1.5">
-              <Badge
-                v-for="lang in overview?.translationsByLang ?? []"
-                :key="lang.lang"
-                variant="secondary"
-                class="tabular-nums"
-              >
-                {{ lang.lang }} {{ lang.count }}
-              </Badge>
+            <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
+              <span v-for="lang in overview?.translationsByLang ?? []" :key="lang.lang">
+                {{ lang.lang }} {{ format.number(lang.count) }}
+              </span>
             </div>
           </div>
 
-          <div class="relative flex items-center border-b px-4 py-3">
-            <Search
-              class="pointer-events-none absolute start-6 size-3.5 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              v-model="translationQuery"
-              type="search"
-              placeholder="Search translations by story title"
-              aria-label="Search translations"
-              class="h-9 ps-8 text-sm"
-            />
+          <div class="border-b px-4 py-3">
+            <div class="relative flex items-center">
+              <Search
+                class="pointer-events-none absolute start-3 size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                v-model="translationQuery"
+                type="search"
+                :placeholder="t('admin.searchTranslationsPlaceholder')"
+                :aria-label="t('admin.searchTranslationsAria')"
+                class="ps-9"
+              />
+            </div>
           </div>
 
           <ul class="divide-y">
@@ -1385,19 +1582,19 @@ onBeforeUnmount(() => {
                 <p class="truncate text-sm font-medium">{{ entry.itemTitle }}</p>
                 <p class="truncate text-xs text-muted-foreground">
                   {{ formatDateTime(entry.createdAt) }} ·
-                  <span class="tabular-nums">{{ entry.chars }}</span> characters
+                  {{ t('admin.chars', { count: format.number(entry.chars) }) }}
                 </p>
                 <p v-if="entry.error" class="truncate text-xs text-destructive">
                   {{ entry.error }}
                 </p>
               </div>
-              <Badge variant="outline" class="uppercase">{{ entry.lang }}</Badge>
+              <span class="text-xs text-muted-foreground" dir="ltr">{{ entry.lang }}</span>
               <Button
                 variant="ghost"
                 size="icon-sm"
                 class="hover:text-destructive"
                 :disabled="busyId === `t:${entry.itemId}:${entry.lang}`"
-                :aria-label="`Drop the ${entry.lang} translation`"
+                :aria-label="t('admin.dropTranslation', { lang: entry.lang })"
                 @click="deleteTranslation(entry)"
               >
                 <Trash2 />
@@ -1407,80 +1604,84 @@ onBeforeUnmount(() => {
               v-if="!loadingTranslations && !translations.length"
               class="px-4 py-6 text-center text-sm text-muted-foreground"
             >
-              No translations cached yet.
+              {{ t('admin.noTranslations') }}
             </li>
             <li
               v-if="loadingTranslations"
               class="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground"
             >
-              <Loader2 class="size-4 animate-spin" />
-              Loading translations…
+              <Loader2 class="size-4 animate-spin" aria-hidden="true" />
+              {{ t('admin.loadingTranslations') }}
             </li>
           </ul>
         </section>
       </TabsContent>
 
-      <!-- -------------------------------------------------------- system -->
       <TabsContent value="system" class="space-y-4">
         <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="text-sm font-semibold">Runtime</h2>
-          <dl class="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          <h2 class="text-sm font-medium">{{ t('admin.runtime') }}</h2>
+          <dl class="mt-4 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
             <div>
-              <dt class="text-xs text-muted-foreground">Node</dt>
-              <dd class="font-medium">{{ system?.node ?? '—' }}</dd>
+              <dt class="text-[13px] text-muted-foreground">{{ t('admin.node') }}</dt>
+              <dd class="mt-0.5 font-medium">{{ system?.node ?? '—' }}</dd>
             </div>
             <div>
-              <dt class="text-xs text-muted-foreground">Uptime</dt>
-              <dd class="font-medium tabular-nums">{{ formatUptime(system?.uptimeSeconds) }}</dd>
+              <dt class="text-[13px] text-muted-foreground">{{ t('admin.uptime') }}</dt>
+              <dd class="mt-0.5 font-medium tabular-nums">
+                {{ formatUptime(system?.uptimeSeconds) }}
+              </dd>
             </div>
             <div>
-              <dt class="text-xs text-muted-foreground">Cache</dt>
-              <dd class="flex items-center gap-1.5 font-medium">
-                <Badge :variant="system?.cache === 'up' ? 'secondary' : 'destructive'">
-                  {{ system?.cache ?? '—' }}
-                </Badge>
-                <span class="text-xs text-muted-foreground tabular-nums">
-                  {{ system?.cacheKeys ?? 0 }} keys
+              <dt class="text-[13px] text-muted-foreground">{{ t('admin.cache') }}</dt>
+              <dd class="mt-0.5 flex flex-wrap items-center gap-1.5 font-medium">
+                <span
+                  :class="
+                    cn(
+                      'size-1.5 rounded-full',
+                      system?.cache === 'up' ? 'bg-primary' : 'bg-destructive'
+                    )
+                  "
+                  aria-hidden="true"
+                />
+                {{ system?.cache ?? '—' }}
+                <span class="text-xs font-normal text-muted-foreground tabular-nums">
+                  {{ t('admin.keys', { count: format.number(system?.cacheKeys ?? 0) }) }}
                 </span>
               </dd>
             </div>
             <div>
-              <dt class="text-xs text-muted-foreground">Database</dt>
-              <dd class="font-medium tabular-nums">
+              <dt class="text-[13px] text-muted-foreground">{{ t('admin.database') }}</dt>
+              <dd class="mt-0.5 font-medium tabular-nums">
                 {{ formatBytes(system?.dbSizeBytes) }}
-                <span class="text-xs text-muted-foreground">
-                  {{ system?.tables ?? 0 }} tables
+                <span class="block text-xs font-normal text-muted-foreground">
+                  {{ t('admin.tables', { count: format.number(system?.tables ?? 0) }) }}
                 </span>
               </dd>
             </div>
             <div class="col-span-2">
-              <dt class="text-xs text-muted-foreground">Embedding model</dt>
-              <dd class="truncate font-medium">
+              <dt class="text-[13px] text-muted-foreground">{{ t('admin.embeddingModel') }}</dt>
+              <dd class="mt-0.5 truncate font-medium">
                 {{ system?.model ?? '—' }}
-                <span class="text-xs text-muted-foreground">
-                  {{ system?.dimensions ?? 0 }} dimensions
+                <span class="text-xs font-normal text-muted-foreground">
+                  {{ t('admin.dimensions', { count: format.number(system?.dimensions ?? 0) }) }}
                 </span>
               </dd>
             </div>
             <div class="col-span-2">
-              <dt class="text-xs text-muted-foreground">Public site URL</dt>
-              <dd class="truncate font-medium">{{ system?.siteUrl ?? '—' }}</dd>
+              <dt class="text-[13px] text-muted-foreground">{{ t('admin.siteUrl') }}</dt>
+              <dd class="mt-0.5 truncate font-medium" dir="ltr">{{ system?.siteUrl ?? '—' }}</dd>
             </div>
           </dl>
         </section>
 
         <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 class="flex items-center gap-1.5 text-sm font-semibold">
-                <Wrench class="size-4 text-muted-foreground" />
-                Maintenance
-              </h2>
-              <p class="mt-0.5 text-xs text-muted-foreground">
-                Safe to press twice — each action is idempotent.
-              </p>
-            </div>
-          </div>
+          <h2 class="flex items-center gap-2 text-sm font-medium">
+            <Wrench class="size-4 text-muted-foreground" aria-hidden="true" />
+            {{ t('admin.maintenance') }}
+          </h2>
+          <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+            {{ t('admin.maintenanceHint') }}
+          </p>
           <div class="mt-4 flex flex-wrap gap-2">
             <Button
               variant="outline"
@@ -1488,8 +1689,8 @@ onBeforeUnmount(() => {
               :disabled="busyTool === 'reclassify'"
               @click="runMaintenance('reclassify')"
             >
-              <Sparkles :class="cn(busyTool === 'reclassify' && 'animate-spin')" />
-              Re-classify topics
+              <Tag :class="cn(busyTool === 'reclassify' && 'animate-spin')" />
+              {{ t('admin.reclassify') }}
             </Button>
             <Button
               variant="outline"
@@ -1498,7 +1699,7 @@ onBeforeUnmount(() => {
               @click="runMaintenance('repair-links')"
             >
               <Wrench :class="cn(busyTool === 'repair-links' && 'animate-spin')" />
-              Repair links
+              {{ t('admin.repairLinks') }}
             </Button>
             <Button
               variant="outline"
@@ -1507,47 +1708,42 @@ onBeforeUnmount(() => {
               @click="runMaintenance('prune-sessions')"
             >
               <Eraser />
-              Prune expired sessions
+              {{ t('admin.pruneExpired') }}
             </Button>
             <Button
               variant="outline"
               size="sm"
               :disabled="busyTool === 'clear-cache'"
-              @click="
-                runMaintenance('clear-cache', { confirm: 'Flush the whole Redis cache?' })
-              "
+              @click="runMaintenance('clear-cache', { confirm: t('admin.flushConfirm') })"
             >
               <Eraser :class="cn(busyTool === 'clear-cache' && 'animate-spin')" />
-              Flush Redis cache
+              {{ t('admin.flushCache') }}
             </Button>
             <Button
               variant="destructive"
               size="sm"
               :disabled="busyTool === 'reindex'"
-              @click="
-                runMaintenance('reindex', {
-                  confirm:
-                    'Reset every embedding and re-index every story? Search degrades until the background worker finishes.',
-                })
-              "
+              @click="runMaintenance('reindex', { confirm: t('admin.reindexAllConfirm') })"
             >
               <RotateCcw :class="cn(busyTool === 'reindex' && 'animate-spin')" />
-              Reset &amp; re-index everything
+              {{ t('admin.reindexAll') }}
             </Button>
           </div>
         </section>
 
         <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="flex items-center gap-1.5 text-sm font-semibold">
-            <Download class="size-4 text-muted-foreground" />
-            Data export
+          <h2 class="flex items-center gap-2 text-sm font-medium">
+            <Download class="size-4 text-muted-foreground" aria-hidden="true" />
+            {{ t('admin.dataExport') }}
           </h2>
-          <p class="mt-0.5 text-xs text-muted-foreground">
-            Downloads are generated on demand; stories are capped at the newest 5,000.
+          <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+            {{ t('admin.dataExportHint') }}
           </p>
           <div class="mt-4 space-y-3">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="w-16 text-xs font-medium text-muted-foreground">Accounts</span>
+              <span class="w-16 text-[13px] font-medium text-muted-foreground">
+                {{ t('admin.accounts') }}
+              </span>
               <Button variant="outline" size="sm" as-child>
                 <a href="/api/admin/export?type=users&format=csv" download>
                   <FileText />
@@ -1562,7 +1758,9 @@ onBeforeUnmount(() => {
               </Button>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <span class="w-16 text-xs font-medium text-muted-foreground">Feeds</span>
+              <span class="w-16 text-[13px] font-medium text-muted-foreground">
+                {{ t('admin.feeds') }}
+              </span>
               <Button variant="outline" size="sm" as-child>
                 <a href="/api/admin/export?type=feeds&format=csv" download>
                   <FileText />
@@ -1577,7 +1775,9 @@ onBeforeUnmount(() => {
               </Button>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <span class="w-16 text-xs font-medium text-muted-foreground">Stories</span>
+              <span class="w-16 text-[13px] font-medium text-muted-foreground">
+                {{ t('admin.storiesCsv') }}
+              </span>
               <Button variant="outline" size="sm" as-child>
                 <a href="/api/admin/export?type=items&format=csv" download>
                   <FileText />
@@ -1595,12 +1795,14 @@ onBeforeUnmount(() => {
         </section>
 
         <section class="rounded-xl border bg-card">
-          <div class="flex items-center justify-between border-b px-4 py-3">
-            <h2 class="flex items-center gap-1.5 text-sm font-semibold">
-              <Gauge class="size-4 text-muted-foreground" />
-              Operator activity log
+          <div class="flex items-center justify-between gap-2 border-b px-4 py-3.5">
+            <h2 class="flex items-center gap-2 font-display text-lg leading-snug font-medium">
+              <Gauge class="size-4 text-muted-foreground" aria-hidden="true" />
+              {{ t('admin.auditLog') }}
             </h2>
-            <Badge variant="secondary" class="tabular-nums">{{ audit.length }}</Badge>
+            <span class="text-xs text-muted-foreground tabular-nums">
+              {{ format.number(audit.length) }}
+            </span>
           </div>
           <ScrollArea class="h-[22rem]">
             <ul class="divide-y">
@@ -1618,13 +1820,15 @@ onBeforeUnmount(() => {
                     {{ formatDateTime(entry.createdAt) }}
                   </span>
                 </div>
-                <p class="text-xs text-muted-foreground">by {{ entry.actor }}</p>
+                <p class="text-xs text-muted-foreground">
+                  {{ t('admin.by', { actor: entry.actor }) }}
+                </p>
               </li>
               <li
                 v-if="!audit.length"
                 class="px-4 py-6 text-center text-sm text-muted-foreground"
               >
-                Nothing recorded yet.
+                {{ t('admin.nothingRecorded') }}
               </li>
             </ul>
           </ScrollArea>
@@ -1632,25 +1836,18 @@ onBeforeUnmount(() => {
       </TabsContent>
     </Tabs>
 
-    <MobileNav active="admin" @search="navigateTo('/reader')" />
+    <MobileNav active="settings" @search="navigateTo('/reader')" />
 
-    <Transition
-      enter-active-class="transition duration-200 ease-out"
-      enter-from-class="translate-y-2 opacity-0"
-      leave-active-class="transition duration-150 ease-in"
-      leave-to-class="translate-y-2 opacity-0"
-    >
-      <div
-        v-if="notice"
-        :class="
-          cn(
-            'fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-lg border bg-popover px-4 py-2 text-sm shadow-lg lg:bottom-6',
-            notice.type === 'error' && 'border-destructive/50 text-destructive'
-          )
-        "
-      >
-        {{ notice.message }}
-      </div>
-    </Transition>
+    <ConfirmDialog
+      v-model="confirmOpen"
+      :title="confirm?.title"
+      :description="confirm?.description"
+      :confirm-label="confirm?.confirmLabel"
+      :cancel-label="t('action.cancel')"
+      :destructive="confirm?.destructive ?? true"
+      @confirm="runConfirm"
+    />
+
+    <AppToast :message="notice?.message" :type="notice?.type" />
   </div>
 </template>

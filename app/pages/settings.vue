@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
   Bell,
   BellOff,
@@ -17,7 +17,6 @@ import {
   Upload,
 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -34,16 +33,15 @@ import {
   THEMES,
   accentSwatch,
 } from '@/lib/appearance.js';
-import { deviceLabel, hostOf, intervalLabel, timeAgo } from '@/utils/format.js';
+import { hostOf } from '@/utils/format.js';
 import { cn } from '@/lib/utils';
 
-useHead({ title: 'Settings · Feedwire' });
-
-useSeoMeta({ robots: 'noindex,nofollow' });
-
 const { user } = useAuth();
-const { locale, setLocale, locales, t } = useI18n();
+const { locale, setLocale, locales, t, format } = useI18n();
 const { prefs, update, reset } = useAppearance();
+
+useHead(() => ({ title: `${t('settings.title')} · Feedwire` }));
+useSeoMeta({ robots: 'noindex,nofollow' });
 const {
   state,
   loadFeeds,
@@ -55,15 +53,7 @@ const {
   exportOpml,
 } = useReader();
 
-const INTERVALS = [
-  { value: 15, label: 'Every 15 minutes' },
-  { value: 30, label: 'Every 30 minutes' },
-  { value: 60, label: 'Every hour' },
-  { value: 180, label: 'Every 3 hours' },
-  { value: 720, label: 'Every 12 hours' },
-  { value: 1440, label: 'Once a day' },
-  { value: 0, label: 'Paused' },
-];
+const INTERVALS = [15, 30, 60, 180, 720, 1440, 0];
 
 const fileInput = ref(null);
 const importing = ref(false);
@@ -82,6 +72,13 @@ const deleteConfirm = ref('');
 const deleteBusy = ref(false);
 const deleteError = ref(null);
 const notice = ref(null);
+const confirm = ref(null);
+const confirmOpen = computed({
+  get: () => Boolean(confirm.value),
+  set: (value) => {
+    if (!value) confirm.value = null;
+  },
+});
 
 const pushSupported = ref(false);
 const pushSubscribed = ref(false);
@@ -117,7 +114,7 @@ async function enablePush() {
   try {
     const permission = await Notification.requestPermission();
     if (permission !== 'granted') {
-      notify('Notification permission was not granted');
+      notify(t('settings.pushPermission'));
       return;
     }
     const { publicKey } = await $fetch('/api/push/public-key');
@@ -131,7 +128,7 @@ async function enablePush() {
       body: { subscription: subscription.toJSON() },
     });
     pushSubscribed.value = true;
-    notify('Push notifications enabled');
+    notify(t('settings.pushEnabled'));
   } catch (error) {
     notify(errorMessage(error));
   } finally {
@@ -153,7 +150,7 @@ async function disablePush() {
       await subscription.unsubscribe();
     }
     pushSubscribed.value = false;
-    notify('Push notifications disabled');
+    notify(t('settings.pushDisabled'));
   } catch (error) {
     notify(errorMessage(error));
   } finally {
@@ -164,7 +161,7 @@ async function disablePush() {
 async function testPush() {
   try {
     const data = await $fetch('/api/push/test', { method: 'POST' });
-    notify(data.sent ? 'Test notification sent' : 'No device is subscribed');
+    notify(data.sent ? t('settings.pushTestSent') : t('settings.pushNoDevice'));
   } catch (error) {
     notify(errorMessage(error));
   }
@@ -181,7 +178,13 @@ function notify(message) {
 }
 
 function errorMessage(error) {
-  return error?.data?.error ?? error?.message ?? 'Something went wrong';
+  return error?.data?.error ?? error?.message ?? t('common.error');
+}
+
+function runConfirm() {
+  const action = confirm.value?.onConfirm;
+  confirm.value = null;
+  action?.();
 }
 
 async function loadSessions() {
@@ -202,7 +205,7 @@ async function revokeSession(entry) {
   sessionBusy.value = entry.id;
   try {
     await $fetch(`/api/auth/sessions/${entry.id}`, { method: 'DELETE' });
-    notify('That device has been signed out');
+    notify(t('settings.deviceRevoked'));
     await loadSessions();
   } catch (error) {
     sessionsError.value = errorMessage(error);
@@ -211,11 +214,7 @@ async function revokeSession(entry) {
   }
 }
 
-async function revokeOthers(includeCurrent = false) {
-  const question = includeCurrent
-    ? 'Sign out of every device, including this one?'
-    : 'Sign out of every other device?';
-  if (!window.confirm(question)) return;
+async function performRevokeOthers(includeCurrent) {
   sessionBusy.value = includeCurrent ? 'all' : 'others';
   try {
     const data = await $fetch('/api/auth/sessions', {
@@ -229,8 +228,10 @@ async function revokeOthers(includeCurrent = false) {
     }
     notify(
       data.revoked
-        ? `Signed out ${data.revoked} other device(s)`
-        : 'No other devices were signed in'
+        ? t(data.revoked === 1 ? 'settings.signedOutOne' : 'settings.signedOutOthers', {
+            count: format.number(data.revoked),
+          })
+        : t('settings.noOtherDevices')
     );
     await loadSessions();
   } catch (error) {
@@ -238,6 +239,20 @@ async function revokeOthers(includeCurrent = false) {
   } finally {
     sessionBusy.value = null;
   }
+}
+
+function revokeOthers(includeCurrent = false) {
+  confirm.value = {
+    title: t('settings.confirmTitle'),
+    description: includeCurrent
+      ? t('settings.signOutAllQuestion')
+      : t('settings.signOutOthersQuestion'),
+    confirmLabel: includeCurrent
+      ? t('settings.signOutEverywhere')
+      : t('settings.signOutOthers'),
+    destructive: includeCurrent,
+    onConfirm: () => performRevokeOthers(includeCurrent),
+  };
 }
 
 async function exportAccount() {
@@ -266,19 +281,7 @@ async function exportAccount() {
   }
 }
 
-async function deleteAccount() {
-  if (deleteBusy.value) return;
-  if (deleteConfirm.value.trim().toUpperCase() !== 'DELETE') {
-    deleteError.value = 'Type DELETE in the box to confirm.';
-    return;
-  }
-  if (
-    !window.confirm(
-      'Delete your account? Your subscriptions, read state and favourites are removed permanently.'
-    )
-  ) {
-    return;
-  }
+async function performDeleteAccount() {
   deleteBusy.value = true;
   deleteError.value = null;
   try {
@@ -295,6 +298,22 @@ async function deleteAccount() {
   }
 }
 
+function deleteAccount() {
+  if (deleteBusy.value) return;
+  if (deleteConfirm.value.trim().toUpperCase() !== 'DELETE') {
+    deleteError.value = t('settings.deleteConfirmError');
+    return;
+  }
+  deleteError.value = null;
+  confirm.value = {
+    title: t('settings.deleteAccount'),
+    description: t('settings.deleteConfirmQuestion'),
+    confirmLabel: t('settings.deleteMyAccount'),
+    destructive: true,
+    onConfirm: performDeleteAccount,
+  };
+}
+
 const filteredFeeds = computed(() => {
   const q = feedQuery.value.trim().toLowerCase();
   if (!q) return state.value.feeds;
@@ -309,19 +328,30 @@ onMounted(() => {
   refreshPushState();
 });
 
+onBeforeUnmount(() => clearTimeout(noticeTimer));
+
 async function onFile(event) {
   const file = event.target.files?.[0];
   if (!file) return;
   importing.value = true;
-  await importOpml(file);
-  importing.value = false;
-  event.target.value = '';
+  try {
+    await importOpml(file);
+  } finally {
+    importing.value = false;
+    event.target.value = '';
+  }
 }
 
 function confirmRemove(feed) {
-  if (window.confirm(`Unsubscribe from "${feed.title}"?`)) {
-    removeFeed(feed);
-  }
+  confirm.value = {
+    title: t('settings.confirmTitle'),
+    description: t('settings.unsubscribeQuestion', {
+      feed: feed.title || hostOf(feed.url),
+    }),
+    confirmLabel: t('settings.unsubscribeConfirm'),
+    destructive: true,
+    onConfirm: () => removeFeed(feed),
+  };
 }
 
 function goSearch() {
@@ -331,10 +361,12 @@ function goSearch() {
 
 <template>
   <div class="mx-auto max-w-[760px] px-4 py-6 pb-24 sm:px-6 sm:py-8 lg:pb-8">
-    <header class="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <header class="mb-6 flex flex-wrap items-start justify-between gap-3 border-b pb-5">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight">{{ t('settings.title') }}</h1>
-        <p class="mt-1 text-sm text-muted-foreground">
+        <h1 class="font-display text-3xl leading-tight font-medium">
+          {{ t('settings.title') }}
+        </h1>
+        <p class="mt-2 text-sm text-muted-foreground">
           {{ t('settings.subtitle') }}
         </p>
       </div>
@@ -346,14 +378,14 @@ function goSearch() {
       >
         <NuxtLink to="/admin">
           <ShieldCheck />
-          Admin dashboard
+          {{ t('settings.admin') }}
         </NuxtLink>
       </Button>
     </header>
 
     <p
       v-if="notice"
-      class="mb-4 rounded-lg border bg-muted/60 px-3.5 py-2 text-sm text-muted-foreground"
+      class="mb-4 rounded-md border bg-muted/50 px-3.5 py-2.5 text-[13px] text-muted-foreground"
       role="status"
       aria-live="polite"
     >
@@ -361,156 +393,175 @@ function goSearch() {
     </p>
 
     <Tabs default-value="appearance">
-      <TabsList class="mb-5">
-          <TabsTrigger value="appearance">{{ t('settings.appearance') }}</TabsTrigger>
-          <TabsTrigger value="feeds">{{ t('settings.feeds') }}</TabsTrigger>
-          <TabsTrigger value="account">{{ t('settings.account') }}</TabsTrigger>
+      <TabsList class="mb-6">
+        <TabsTrigger value="appearance">{{ t('settings.appearance') }}</TabsTrigger>
+        <TabsTrigger value="feeds">{{ t('settings.feeds') }}</TabsTrigger>
+        <TabsTrigger value="account">{{ t('settings.account') }}</TabsTrigger>
       </TabsList>
 
       <TabsContent value="appearance" class="space-y-4">
-        <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="text-sm font-semibold">{{ t('settings.language') }}</h2>
-          <p class="mt-0.5 text-xs text-muted-foreground">
-            {{ t('settings.languageHint') }}
-          </p>
-          <ToggleGroup
-            :model-value="locale"
-            type="single"
-            class="mt-3 w-full"
-            :aria-label="t('settings.language')"
-            @update:model-value="(value) => value && setLocale(value)"
-          >
-            <ToggleGroupItem
-              v-for="entry in locales"
-              :key="entry.id"
-              :value="entry.id"
-              class="flex-1"
+        <section class="divide-y rounded-xl border bg-card">
+          <div class="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-center sm:gap-6 sm:p-5">
+            <div>
+              <h2 class="text-sm font-medium">{{ t('settings.language') }}</h2>
+              <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                {{ t('settings.languageHint') }}
+              </p>
+            </div>
+            <ToggleGroup
+              :model-value="locale"
+              type="single"
+              class="w-full"
+              :aria-label="t('settings.language')"
+              @update:model-value="(value) => value && setLocale(value)"
             >
-              {{ entry.label }}
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </section>
-
-        <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="text-sm font-semibold">{{ t('settings.notifications') }}</h2>
-          <p v-if="!pushSupported" class="mt-0.5 text-xs text-muted-foreground">
-            {{ t('settings.pushUnsupported') }}
-          </p>
-          <div v-if="pushSupported" class="mt-3 flex flex-wrap items-center gap-2">
-            <Button
-              v-if="!pushSubscribed"
-              size="sm"
-              :disabled="pushBusy"
-              @click="enablePush"
-            >
-              <Bell />
-              {{ t('settings.pushEnable') }}
-            </Button>
-            <template v-else>
-              <Button variant="outline" size="sm" :disabled="pushBusy" @click="disablePush">
-                <BellOff />
-                {{ t('settings.pushDisable') }}
-              </Button>
-              <Button variant="ghost" size="sm" @click="testPush">
-                {{ t('settings.pushTest') }}
-              </Button>
-            </template>
+              <ToggleGroupItem
+                v-for="entry in locales"
+                :key="entry.id"
+                :value="entry.id"
+                class="h-9 flex-1 text-xs"
+              >
+                {{ entry.label }}
+              </ToggleGroupItem>
+            </ToggleGroup>
           </div>
-        </section>
 
-        <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="text-sm font-semibold">{{ t('settings.theme') }}</h2>
-          <p class="mt-0.5 text-xs text-muted-foreground">
-            {{ t('settings.themeHint') }}
-          </p>
-          <ToggleGroup
-            :model-value="prefs.theme"
-            type="single"
-            class="mt-3 w-full"
-            :aria-label="t('settings.theme')"
-            @update:model-value="(value) => value && update({ theme: value })"
-          >
-            <ToggleGroupItem
-              v-for="theme in THEMES"
-              :key="theme.id"
-              :value="theme.id"
-              class="flex-1"
-            >
-              {{ theme.label }}
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </section>
-
-        <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="text-sm font-semibold">{{ t('settings.accent') }}</h2>
-          <p class="mt-0.5 text-xs text-muted-foreground">
-            {{ t('settings.accentHint') }}
-          </p>
-          <div class="mt-3 flex flex-wrap items-center gap-2.5">
-            <button
-              v-for="accent in ACCENTS"
-              :key="accent.id"
-              type="button"
-              :aria-label="accent.label"
-              :aria-pressed="prefs.accent === accent.id"
-              :class="
-                cn(
-                  'size-8 rounded-full outline-none ring-offset-2 ring-offset-background transition focus-visible:ring-[3px] focus-visible:ring-ring/40',
-                  accentSwatch(accent.id),
-                  prefs.accent === accent.id
-                    ? 'ring-2 ring-ring'
-                    : 'opacity-80 hover:opacity-100'
-                )
-              "
-              @click="update({ accent: accent.id })"
-            />
+          <div class="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-center sm:gap-6 sm:p-5">
+            <div>
+              <h2 class="text-sm font-medium">{{ t('settings.notifications') }}</h2>
+              <p v-if="!pushSupported" class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                {{ t('settings.pushUnsupported') }}
+              </p>
+            </div>
+            <div v-if="pushSupported" class="flex flex-wrap items-center gap-2">
+              <Button
+                v-if="!pushSubscribed"
+                size="sm"
+                :disabled="pushBusy"
+                @click="enablePush"
+              >
+                <Bell />
+                {{ t('settings.pushEnable') }}
+              </Button>
+              <template v-else>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  :disabled="pushBusy"
+                  @click="disablePush"
+                >
+                  <BellOff />
+                  {{ t('settings.pushDisable') }}
+                </Button>
+                <Button variant="ghost" size="sm" @click="testPush">
+                  {{ t('settings.pushTest') }}
+                </Button>
+              </template>
+            </div>
           </div>
-        </section>
 
-        <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="text-sm font-semibold">{{ t('settings.font') }}</h2>
-          <p class="mt-0.5 text-xs text-muted-foreground">
-            {{ t('settings.fontHint') }}
-          </p>
-          <ToggleGroup
-            :model-value="prefs.font"
-            type="single"
-            class="mt-3 w-full"
-            :aria-label="t('settings.font')"
-            @update:model-value="(value) => value && update({ font: value })"
-          >
-            <ToggleGroupItem
-              v-for="font in FONTS"
-              :key="font.id"
-              :value="font.id"
-              class="flex-1"
+          <div class="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-center sm:gap-6 sm:p-5">
+            <div>
+              <h2 class="text-sm font-medium">{{ t('settings.theme') }}</h2>
+              <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                {{ t('settings.themeHint') }}
+              </p>
+            </div>
+            <ToggleGroup
+              :model-value="prefs.theme"
+              type="single"
+              class="w-full"
+              :aria-label="t('settings.theme')"
+              @update:model-value="(value) => value && update({ theme: value })"
             >
-              {{ font.label }}
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </section>
+              <ToggleGroupItem
+                v-for="theme in THEMES"
+                :key="theme.id"
+                :value="theme.id"
+                class="h-9 flex-1 text-xs"
+              >
+                {{ t(`appearance.${theme.id}`) }}
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
 
-        <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="text-sm font-semibold">{{ t('settings.textSize') }}</h2>
-          <p class="mt-0.5 text-xs text-muted-foreground">
-            {{ t('settings.textSizeHint') }}
-          </p>
-          <ToggleGroup
-            :model-value="prefs.size"
-            type="single"
-            class="mt-3 w-full"
-            :aria-label="t('settings.textSize')"
-            @update:model-value="(value) => value && update({ size: value })"
-          >
-            <ToggleGroupItem
-              v-for="size in TEXT_SIZES"
-              :key="size.id"
-              :value="size.id"
-              class="flex-1"
+          <div class="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-center sm:gap-6 sm:p-5">
+            <div>
+              <h2 class="text-sm font-medium">{{ t('settings.accent') }}</h2>
+              <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                {{ t('settings.accentHint') }}
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <button
+                v-for="accent in ACCENTS"
+                :key="accent.id"
+                type="button"
+                :aria-label="t(`appearance.${accent.id}`)"
+                :aria-pressed="prefs.accent === accent.id"
+                :class="
+                  cn(
+                    'size-9 rounded-full outline-none ring-offset-2 ring-offset-background transition-[opacity,box-shadow] duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/40',
+                    accentSwatch(accent.id),
+                    prefs.accent === accent.id
+                      ? 'ring-2 ring-ring'
+                      : 'opacity-75 hover:opacity-100'
+                  )
+                "
+                @click="update({ accent: accent.id })"
+              />
+            </div>
+          </div>
+
+          <div class="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-center sm:gap-6 sm:p-5">
+            <div>
+              <h2 class="text-sm font-medium">{{ t('settings.font') }}</h2>
+              <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                {{ t('settings.fontHint') }}
+              </p>
+            </div>
+            <ToggleGroup
+              :model-value="prefs.font"
+              type="single"
+              class="w-full"
+              :aria-label="t('settings.font')"
+              @update:model-value="(value) => value && update({ font: value })"
             >
-              {{ size.label }}
-            </ToggleGroupItem>
-          </ToggleGroup>
+              <ToggleGroupItem
+                v-for="font in FONTS"
+                :key="font.id"
+                :value="font.id"
+                class="h-9 flex-1 text-xs"
+              >
+                {{ t(`appearance.${font.id}`) }}
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+
+          <div class="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-center sm:gap-6 sm:p-5">
+            <div>
+              <h2 class="text-sm font-medium">{{ t('settings.textSize') }}</h2>
+              <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                {{ t('settings.textSizeHint') }}
+              </p>
+            </div>
+            <ToggleGroup
+              :model-value="prefs.size"
+              type="single"
+              class="w-full"
+              :aria-label="t('settings.textSize')"
+              @update:model-value="(value) => value && update({ size: value })"
+            >
+              <ToggleGroupItem
+                v-for="size in TEXT_SIZES"
+                :key="size.id"
+                :value="size.id"
+                class="h-9 flex-1 text-xs"
+              >
+                {{ t(`appearance.${size.id}`) }}
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
         </section>
 
         <div class="flex justify-end">
@@ -523,8 +574,8 @@ function goSearch() {
 
       <TabsContent value="feeds" class="space-y-4">
         <section class="rounded-xl border bg-card p-4 sm:p-5">
-          <h2 class="text-sm font-semibold">{{ t('settings.subscriptions') }}</h2>
-          <p class="mt-0.5 text-xs text-muted-foreground">
+          <h2 class="text-sm font-medium">{{ t('settings.subscriptions') }}</h2>
+          <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
             {{ t('settings.subscriptionsHint') }}
           </p>
 
@@ -544,34 +595,34 @@ function goSearch() {
               @click="fileInput?.click()"
             >
               <Upload />
-              {{ importing ? 'Importing…' : 'Import OPML' }}
+              {{ importing ? t('settings.importing') : t('settings.importOpml') }}
             </Button>
             <Button variant="outline" size="sm" @click="exportOpml">
               <Download />
-              Export OPML
+              {{ t('settings.exportOpml') }}
             </Button>
           </div>
 
           <p v-else class="mt-3 text-sm text-muted-foreground">
             <NuxtLink to="/login" class="text-primary underline underline-offset-2">
-              Sign in
+              {{ t('action.signIn') }}
             </NuxtLink>
-            to import or export your feeds.
+            {{ t('settings.signInFeedsHint') }}
           </p>
         </section>
 
         <section v-if="user" class="rounded-xl border bg-card">
-          <div class="flex items-center justify-between border-b px-4 py-3">
-            <h2 class="text-sm font-semibold">{{ t('settings.yourFeeds') }}</h2>
-            <Badge variant="secondary" class="tabular-nums">
-              {{ state.feeds.length }}
-            </Badge>
+          <div class="flex items-center justify-between border-b px-4 py-3.5">
+            <h2 class="text-sm font-medium">{{ t('settings.yourFeeds') }}</h2>
+            <span class="text-xs text-muted-foreground tabular-nums">
+              {{ format.number(state.feeds.length) }}
+            </span>
           </div>
 
-          <div class="border-b px-4 py-2.5">
+          <div class="border-b px-4 py-3">
             <div class="relative flex items-center">
               <Search
-                class="pointer-events-none absolute start-2.5 size-3.5 text-muted-foreground"
+                class="pointer-events-none absolute start-2.5 size-4 text-muted-foreground"
                 aria-hidden="true"
               />
               <Input
@@ -579,7 +630,7 @@ function goSearch() {
                 type="search"
                 :placeholder="t('sidebar.searchFeeds')"
                 :aria-label="t('sidebar.searchFeeds')"
-                class="h-8 ps-8 text-sm"
+                class="h-9 ps-8 text-sm"
               />
             </div>
           </div>
@@ -588,9 +639,9 @@ function goSearch() {
             <li
               v-for="feed in filteredFeeds"
               :key="feed.id"
-              class="flex items-center gap-2 px-4 py-2.5"
+              class="flex flex-wrap items-center gap-2 px-4 py-3"
             >
-              <div class="min-w-0 flex-1">
+              <div class="min-w-0 flex-1 basis-48">
                 <p class="truncate text-sm font-medium">
                   {{ feed.title || hostOf(feed.url) }}
                 </p>
@@ -601,32 +652,35 @@ function goSearch() {
                   </span>
                 </p>
               </div>
-              <Badge
+              <span
                 v-if="feed.unread_count"
-                variant="secondary"
-                class="px-1.5 text-[11px] tabular-nums"
+                class="text-xs text-muted-foreground tabular-nums"
               >
-                {{ feed.unread_count }}
-              </Badge>
+                {{ format.number(feed.unread_count) }}
+              </span>
               <DropdownMenu>
                 <DropdownMenuTrigger as-child>
                   <Button
                     variant="ghost"
                     size="sm"
                     class="shrink-0 gap-1 px-2 text-xs text-muted-foreground"
-                    :aria-label="`Refresh interval for ${feed.title || hostOf(feed.url)}`"
+                    :aria-label="
+                      t('settings.feedIntervalAria', {
+                        feed: feed.title || hostOf(feed.url),
+                      })
+                    "
                   >
                     <Clock class="size-3.5" />
-                    {{ intervalLabel(feed.fetch_interval_minutes) }}
+                    {{ format.interval(feed.fetch_interval_minutes) }}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem
                     v-for="option in INTERVALS"
-                    :key="option.value"
-                    @select="setFeedInterval(feed, option.value)"
+                    :key="option"
+                    @select="setFeedInterval(feed, option)"
                   >
-                    {{ option.label }}
+                    {{ t(`settings.interval.${option}`) }}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -635,7 +689,7 @@ function goSearch() {
                 size="icon-sm"
                 :aria-pressed="!!feed.notify"
                 :aria-label="
-                  feed.notify ? 'Disable push notifications' : 'Enable push notifications'
+                  feed.notify ? t('settings.feedNotifyOff') : t('settings.feedNotifyOn')
                 "
                 :class="feed.notify && 'text-primary'"
                 @click="setFeedNotify(feed, !feed.notify)"
@@ -646,7 +700,7 @@ function goSearch() {
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Refresh feed"
+                :aria-label="t('settings.refreshFeedAria')"
                 @click="refreshFeed(feed)"
               >
                 <RefreshCw />
@@ -655,7 +709,7 @@ function goSearch() {
                 variant="ghost"
                 size="icon-sm"
                 class="hover:text-destructive"
-                aria-label="Unsubscribe"
+                :aria-label="t('settings.unsubscribeAria')"
                 @click="confirmRemove(feed)"
               >
                 <Trash2 />
@@ -667,86 +721,105 @@ function goSearch() {
             v-if="state.feeds.length && !filteredFeeds.length"
             class="px-4 py-6 text-center text-sm text-muted-foreground"
           >
-            No feeds match your search.
+            {{ t('settings.noFeedsMatch') }}
           </p>
 
           <p
             v-if="!state.feeds.length"
             class="px-4 py-6 text-center text-sm text-muted-foreground"
           >
-            No feeds yet — add one from the reader.
+            {{ t('settings.noFeedsYet') }}
           </p>
         </section>
       </TabsContent>
 
       <TabsContent value="account" class="space-y-4">
-        <p v-if="!user" class="rounded-xl border bg-card px-4 py-6 text-center text-sm text-muted-foreground">
+        <p
+          v-if="!user"
+          class="rounded-xl border bg-card px-4 py-6 text-center text-sm text-muted-foreground"
+        >
           <NuxtLink to="/login" class="text-primary underline underline-offset-2">
-            Sign in
+            {{ t('action.signIn') }}
           </NuxtLink>
-          to manage your account.
         </p>
 
         <template v-else>
           <section class="rounded-xl border bg-card p-4 sm:p-5">
-            <h2 class="text-sm font-semibold">Profile</h2>
-            <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+            <h2 class="text-sm font-medium">{{ t('settings.profile') }}</h2>
+            <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-2">
               <div>
-                <dt class="text-xs text-muted-foreground">Name</dt>
-                <dd class="font-medium">{{ user.displayName || '—' }}</dd>
+                <dt class="text-[13px] text-muted-foreground">{{ t('settings.name') }}</dt>
+                <dd class="mt-0.5 font-medium">{{ user.displayName || '—' }}</dd>
               </div>
               <div>
-                <dt class="text-xs text-muted-foreground">Email</dt>
-                <dd class="truncate font-medium">{{ user.email }}</dd>
+                <dt class="text-[13px] text-muted-foreground">{{ t('settings.email') }}</dt>
+                <dd class="mt-0.5 truncate font-medium" dir="ltr">{{ user.email }}</dd>
               </div>
               <div>
-                <dt class="text-xs text-muted-foreground">Role</dt>
-                <dd class="font-medium capitalize">{{ user.role }}</dd>
+                <dt class="text-[13px] text-muted-foreground">{{ t('settings.role') }}</dt>
+                <dd class="mt-0.5 font-medium">
+                  {{ t(user.role === 'admin' ? 'settings.roleAdmin' : 'settings.roleUser') }}
+                </dd>
               </div>
               <div>
-                <dt class="text-xs text-muted-foreground">Subscriptions</dt>
-                <dd class="font-medium tabular-nums">{{ state.feeds.length }}</dd>
+                <dt class="text-[13px] text-muted-foreground">
+                  {{ t('settings.subscriptionsCount') }}
+                </dt>
+                <dd class="mt-0.5 font-medium tabular-nums">
+                  {{ format.number(state.feeds.length) }}
+                </dd>
               </div>
             </dl>
           </section>
 
           <section class="rounded-xl border bg-card">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 sm:px-5">
               <div>
-                <h2 class="flex items-center gap-1.5 text-sm font-semibold">
-                  <Laptop class="size-4 text-muted-foreground" />
-                  Signed-in devices
+                <h2 class="flex items-center gap-2 text-sm font-medium">
+                  <Laptop class="size-4 text-muted-foreground" aria-hidden="true" />
+                  {{ t('settings.devices') }}
                 </h2>
-                <p class="mt-0.5 text-xs text-muted-foreground">
-                  Sessions are valid for 30 days. Sign out anything you no longer use.
+                <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+                  {{ t('settings.sessionsHint') }}
                 </p>
               </div>
-              <Badge variant="secondary" class="tabular-nums">{{ sessions.length }}</Badge>
+              <span class="text-xs text-muted-foreground tabular-nums">
+                {{ format.number(sessions.length) }}
+                {{ t('settings.deviceCount') }}
+              </span>
             </div>
 
             <ul class="divide-y">
               <li
                 v-for="entry in sessions"
                 :key="entry.id"
-                class="flex flex-wrap items-center gap-3 px-4 py-3"
+                class="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5"
               >
                 <div class="min-w-0 flex-1 basis-48">
                   <p class="flex items-center gap-2 truncate text-sm font-medium">
-                    {{ deviceLabel(entry.userAgent) }}
-                    <Badge v-if="entry.current" variant="secondary" class="text-[11px]">
-                      this device
-                    </Badge>
+                    {{ format.device(entry.userAgent) }}
+                    <span v-if="entry.current" class="text-xs font-normal text-muted-foreground">
+                      {{ t('settings.thisDevice') }}
+                    </span>
                   </p>
                   <p class="truncate text-xs text-muted-foreground">
-                    Active {{ timeAgo(entry.lastSeenAt || entry.createdAt) }} · signed in
-                    {{ timeAgo(entry.createdAt) }}
+                    {{
+                      t('settings.activeAgo', {
+                        time: format.timeAgo(entry.lastSeenAt || entry.createdAt),
+                        time2: format.timeAgo(entry.createdAt),
+                      })
+                    }}
                   </p>
                 </div>
                 <Button
                   variant="ghost"
                   size="icon-sm"
                   :disabled="sessionBusy === entry.id"
-                  :aria-label="`Sign out ${deviceLabel(entry.userAgent)}`"
+                  :aria-label="
+                    t('settings.signOutDeviceAria', {
+                      device: format.device(entry.userAgent),
+                    })
+                  "
                   @click="revokeSession(entry)"
                 >
                   <Loader2 v-if="sessionBusy === entry.id" class="animate-spin" />
@@ -755,24 +828,24 @@ function goSearch() {
               </li>
               <li
                 v-if="sessionsLoading"
-                class="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground"
+                class="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground sm:px-5"
               >
-                <Loader2 class="size-4 animate-spin" />
-                Loading devices…
+                <Loader2 class="size-4 animate-spin" aria-hidden="true" />
+                {{ t('settings.loadingDevices') }}
               </li>
               <li
                 v-if="!sessionsLoading && !sessions.length"
-                class="px-4 py-6 text-center text-sm text-muted-foreground"
+                class="px-4 py-6 text-center text-sm text-muted-foreground sm:px-5"
               >
-                No active sessions.
+                {{ t('settings.noSessions') }}
               </li>
             </ul>
 
-            <p v-if="sessionsError" class="px-4 pb-3 text-xs text-destructive">
+            <p v-if="sessionsError" class="px-4 pb-3 text-[13px] text-destructive sm:px-5" role="alert">
               {{ sessionsError }}
             </p>
 
-            <div class="flex flex-wrap gap-2 border-t px-4 py-3">
+            <div class="flex flex-wrap gap-2 border-t px-4 py-3.5 sm:px-5">
               <Button
                 variant="outline"
                 size="sm"
@@ -780,7 +853,7 @@ function goSearch() {
                 @click="revokeOthers(false)"
               >
                 <LogOut />
-                Sign out other devices
+                {{ t('settings.signOutOthers') }}
               </Button>
               <Button
                 variant="outline"
@@ -789,50 +862,52 @@ function goSearch() {
                 @click="revokeOthers(true)"
               >
                 <LogOut />
-                Sign out everywhere
+                {{ t('settings.signOutEverywhere') }}
               </Button>
             </div>
           </section>
 
           <section class="rounded-xl border bg-card p-4 sm:p-5">
-            <h2 class="text-sm font-semibold">Your data</h2>
-            <p class="mt-0.5 text-xs text-muted-foreground">
-              A JSON file with your profile, subscriptions and reading state. No operator
-              needed.
+            <h2 class="text-sm font-medium">{{ t('settings.yourData') }}</h2>
+            <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+              {{ t('settings.dataHint') }}
             </p>
             <div class="mt-3 flex flex-wrap items-center gap-2">
               <Button variant="outline" size="sm" :disabled="exportBusy" @click="exportAccount">
                 <Loader2 v-if="exportBusy" class="animate-spin" />
                 <Download v-else />
-                Export my data
+                {{ t('settings.exportData') }}
               </Button>
-              <span v-if="exportError" class="text-xs text-destructive">{{ exportError }}</span>
+              <span v-if="exportError" class="text-[13px] text-destructive" role="alert">
+                {{ exportError }}
+              </span>
             </div>
           </section>
 
           <section class="rounded-xl border border-destructive/40 bg-card p-4 sm:p-5">
-            <h2 class="flex items-center gap-1.5 text-sm font-semibold text-destructive">
-              <TriangleAlert class="size-4" />
-              Delete account
+            <h2 class="flex items-center gap-2 text-sm font-medium text-destructive">
+              <TriangleAlert class="size-4" aria-hidden="true" />
+              {{ t('settings.deleteAccount') }}
             </h2>
-            <p class="mt-0.5 text-xs text-muted-foreground">
-              Removes your account, subscriptions and reading state permanently. Export your
-              data first if you want a copy.
+            <p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+              {{ t('settings.deleteHint') }}
             </p>
             <div class="mt-3 grid gap-2 sm:grid-cols-2">
               <Input
                 v-model="deletePassword"
                 type="password"
-                placeholder="Your password"
-                aria-label="Password to confirm deletion"
+                dir="ltr"
+                :placeholder="t('settings.passwordPlaceholder')"
+                :aria-label="t('settings.passwordAria')"
                 autocomplete="current-password"
                 class="h-9 text-sm"
               />
               <Input
                 v-model="deleteConfirm"
                 type="text"
-                placeholder="Type DELETE"
-                aria-label="Type DELETE to confirm"
+                dir="ltr"
+                :placeholder="t('settings.typeDelete')"
+                :aria-label="t('settings.typeDeleteAria')"
                 class="h-9 text-sm"
               />
             </div>
@@ -845,14 +920,26 @@ function goSearch() {
               >
                 <Loader2 v-if="deleteBusy" class="animate-spin" />
                 <Trash2 v-else />
-                Delete my account
+                {{ t('settings.deleteMyAccount') }}
               </Button>
-              <span v-if="deleteError" class="text-xs text-destructive">{{ deleteError }}</span>
+              <span v-if="deleteError" class="text-[13px] text-destructive" role="alert">
+                {{ deleteError }}
+              </span>
             </div>
           </section>
         </template>
       </TabsContent>
     </Tabs>
+
+    <ConfirmDialog
+      v-model="confirmOpen"
+      :title="confirm?.title"
+      :description="confirm?.description"
+      :confirm-label="confirm?.confirmLabel"
+      :cancel-label="t('action.cancel')"
+      :destructive="confirm?.destructive ?? true"
+      @confirm="runConfirm"
+    />
 
     <MobileNav active="settings" @search="goSearch" />
   </div>

@@ -1,19 +1,98 @@
-export function timeAgo(value) {
+function intlLocale(locale) {
+  return locale === 'fa' ? 'fa-IR' : 'en-US';
+}
+
+export function formatNumber(value, locale = 'en') {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '';
+  try {
+    return new Intl.NumberFormat(intlLocale(locale)).format(number);
+  } catch {
+    return String(number);
+  }
+}
+
+export function formatDate(value, locale = 'en') {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat(intlLocale(locale), {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    }).format(date);
+  } catch {
+    return '';
+  }
+}
+
+export function formatDateTime(value, locale = 'en') {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat(intlLocale(locale), {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(date);
+  } catch {
+    return '';
+  }
+}
+
+export function formatDay(value, locale = 'en') {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat(intlLocale(locale), {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    }).format(date);
+  } catch {
+    return '';
+  }
+}
+
+export function formatLongDate(value, locale = 'en') {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat(intlLocale(locale), {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    }).format(date);
+  } catch {
+    return '';
+  }
+}
+
+export function timeAgo(value, locale = 'en') {
   if (!value) return '';
   const timestamp = new Date(value).getTime();
   if (Number.isNaN(timestamp)) return '';
   const seconds = Math.round((Date.now() - timestamp) / 1000);
+  const n = (count) => formatNumber(count, locale);
 
-  if (seconds < 60) return 'just now';
+  if (seconds < 60) return locale === 'fa' ? 'الان' : 'just now';
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return locale === 'fa' ? `${n(minutes)} دقیقه پیش` : `${minutes}m ago`;
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return locale === 'fa' ? `${n(hours)} ساعت پیش` : `${hours}h ago`;
   const days = Math.round(hours / 24);
-  if (days < 30) return `${days}d ago`;
+  if (days < 30) return locale === 'fa' ? `${n(days)} روز پیش` : `${days}d ago`;
   const months = Math.round(days / 30);
-  if (months < 12) return `${months}mo ago`;
-  return `${Math.round(months / 12)}y ago`;
+  if (months < 12) return locale === 'fa' ? `${n(months)} ماه پیش` : `${months}mo ago`;
+  const years = Math.round(months / 12);
+  return locale === 'fa' ? `${n(years)} سال پیش` : `${years}y ago`;
 }
 
 export function hostOf(url) {
@@ -24,51 +103,49 @@ export function hostOf(url) {
   }
 }
 
-/** "15m" / "1h" / "6h" / "12h" / "1d" for a polling interval in minutes. */
-export function intervalLabel(minutes) {
+export function intervalLabel(minutes, locale = 'en') {
   const value = Number(minutes);
-  if (!value) return 'paused';
-  if (value < 60) return `${value}m`;
-  if (value < 1440) return `${Math.round(value / 60)}h`;
-  return `${Math.round(value / 1440)}d`;
+  if (!value) return locale === 'fa' ? 'متوقف' : 'paused';
+  const n = (count) => formatNumber(count, locale);
+  if (value < 60) return locale === 'fa' ? `${n(value)} دقیقه` : `${value}m`;
+  if (value < 1440) {
+    const hours = Math.round(value / 60);
+    return locale === 'fa' ? `${n(hours)} ساعت` : `${hours}h`;
+  }
+  const days = Math.round(value / 1440);
+  return locale === 'fa' ? `${n(days)} روز` : `${days}d`;
 }
 
-/**
- * A short, human label for a session's user agent, e.g. "Chrome on Windows".
- * Deliberately coarse: the point is to help a reader recognise a device they
- * no longer use, not to fingerprint it.
- */
-export function deviceLabel(userAgent) {
+export function deviceLabel(userAgent, locale = 'en') {
   const ua = String(userAgent ?? '');
-  if (!ua) return 'Unknown device';
+  if (!ua) return locale === 'fa' ? 'دستگاه نامشخص' : 'Unknown device';
 
-  const browser =
-    /Edg\//i.test(ua)
-      ? 'Edge'
-      : /OPR\/|Opera/i.test(ua)
-        ? 'Opera'
-        : /Firefox\//i.test(ua)
-          ? 'Firefox'
-          : /Chrome\/|CriOS/i.test(ua)
-            ? 'Chrome'
-            : /Safari\//i.test(ua)
-              ? 'Safari'
-              : 'Browser';
+  const browser = /Edg\//i.test(ua)
+    ? 'Edge'
+    : /OPR\/|Opera/i.test(ua)
+      ? 'Opera'
+      : /Firefox\//i.test(ua)
+        ? 'Firefox'
+        : /Chrome\/|CriOS/i.test(ua)
+          ? 'Chrome'
+          : /Safari\//i.test(ua)
+            ? 'Safari'
+            : 'Browser';
 
-  const platform =
-    /iPhone|iPod/i.test(ua)
-      ? 'iPhone'
-      : /iPad/i.test(ua)
-        ? 'iPad'
-        : /Android/i.test(ua)
-          ? 'Android'
-          : /Windows/i.test(ua)
-            ? 'Windows'
-            : /Macintosh|Mac OS X/i.test(ua)
-              ? 'macOS'
-              : /Linux/i.test(ua)
-                ? 'Linux'
-                : '';
+  const platform = /iPhone|iPod/i.test(ua)
+    ? 'iPhone'
+    : /iPad/i.test(ua)
+      ? 'iPad'
+      : /Android/i.test(ua)
+        ? 'Android'
+        : /Windows/i.test(ua)
+          ? 'Windows'
+          : /Macintosh|Mac OS X/i.test(ua)
+            ? 'macOS'
+            : /Linux/i.test(ua)
+              ? 'Linux'
+              : '';
 
-  return platform ? `${browser} on ${platform}` : browser;
+  if (!platform) return browser;
+  return locale === 'fa' ? `${browser} روی ${platform}` : `${browser} on ${platform}`;
 }

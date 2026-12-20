@@ -9,7 +9,7 @@ const props = defineProps({
 
 <template>
   <DialogDescription
-    :class="cn('text-sm text-muted-foreground', props.class)"
+    :class="cn('text-sm leading-relaxed text-muted-foreground', props.class)"
   >
     <slot />
   </DialogDescription>

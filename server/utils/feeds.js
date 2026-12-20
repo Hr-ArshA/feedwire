@@ -899,7 +899,10 @@ export async function getItemExtras(userId, itemId) {
   };
 }
 
-export async function markAllRead(userId, { feedId = null, filter = 'all' } = {}) {
+export async function markAllRead(
+  userId,
+  { feedId = null, filter = 'all', category = null, tag = null } = {}
+) {
   const { rowCount } = await query(
     `INSERT INTO user_items (user_id, item_id, is_read)
      SELECT $1, i.id, true
@@ -909,9 +912,15 @@ export async function markAllRead(userId, { feedId = null, filter = 'all' } = {}
       WHERE NOT COALESCE(ui.is_read, false)
         AND ($2::uuid IS NULL OR i.feed_id = $2::uuid)
         AND ($3::text <> 'favorite' OR COALESCE(ui.is_favorite, false))
+        AND ($3::text <> 'readlater' OR COALESCE(ui.is_read_later, false))
+        AND ($4::text IS NULL OR i.category = $4::text)
+        AND ($5::text IS NULL OR EXISTS (
+          SELECT 1 FROM item_tags t
+           WHERE t.item_id = i.id AND t.user_id = $1 AND t.tag = $5::text
+        ))
      ON CONFLICT (user_id, item_id) DO UPDATE
         SET is_read = true, updated_at = now()`,
-    [userId, feedId, filter]
+    [userId, feedId, filter, category, tag]
   );
   await cacheDel(`user:${userId}:feeds`);
   return rowCount;

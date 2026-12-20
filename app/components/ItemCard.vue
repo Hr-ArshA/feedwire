@@ -1,10 +1,9 @@
 <script>
-// Module scope: one prefetch per story per page load, shared by every card.
 const prefetched = new Set();
 </script>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, onBeforeUnmount } from 'vue';
 import {
   ArrowUpToLine,
   Bookmark,
@@ -14,9 +13,7 @@ import {
   Eye,
   Star,
 } from '@lucide/vue';
-import { hostOf, timeAgo } from '@/utils/format.js';
-import { categoryBadge } from '@/lib/categories.js';
-import { Badge } from '@/components/ui/badge';
+import { hostOf } from '@/utils/format.js';
 import { Button } from '@/components/ui/button';
 import {
   Tooltip,
@@ -42,12 +39,12 @@ const emit = defineEmits([
   'mark-above',
 ]);
 
-const { t, locale } = useI18n();
+const { t, locale, format } = useI18n();
 const { state: readerState } = useReader();
 
 const meta = computed(() => ({
   host: hostOf(props.item.resolved_link || props.item.link),
-  time: timeAgo(props.item.published_at || props.item.fetched_at),
+  time: format.timeAgo(props.item.published_at || props.item.fetched_at),
 }));
 
 const categoryName = computed(() => {
@@ -63,29 +60,40 @@ function prefetch(wait = false) {
   const id = props.item.id;
   if (prefetched.has(id)) return;
   prefetched.add(id);
-  $fetch(`/api/items/${id}/content${wait ? '' : '?wait=0'}`).catch(() => {});
+  $fetch(`/api/items/${id}/content${wait ? '' : '?wait=0'}`).catch(() => {
+    prefetched.delete(id);
+  });
 }
 
-function hoverPrefetch() {
+function hoverPrefetch(event) {
+  if (event?.pointerType && event.pointerType !== 'mouse') return;
   clearTimeout(hoverTimer);
   hoverTimer = setTimeout(() => prefetch(false), 350);
+}
+
+function pressPrefetch(event) {
+  if (event?.pointerType && event.pointerType !== 'mouse') return;
+  prefetch(true);
 }
 
 function cancelPrefetch() {
   clearTimeout(hoverTimer);
 }
+
+onBeforeUnmount(cancelPrefetch);
 </script>
 
 <template>
   <article
     :data-item-id="item.id"
+    :data-selected="selected || undefined"
     @pointerenter="hoverPrefetch"
     @pointerleave="cancelPrefetch"
-    @pointerdown="prefetch(true)"
+    @pointerdown="pressPrefetch"
     :class="
       cn(
-        'group relative flex items-start gap-3 border-b px-4 py-3.5 transition-colors last:border-b-0',
-        selected ? 'bg-primary/10' : 'hover:bg-accent/60'
+        'group relative flex items-start gap-3 border-b px-4 py-3 transition-colors duration-150 last:border-b-0',
+        selected ? 'bg-secondary' : 'hover:bg-accent/60'
       )
     "
   >
@@ -93,15 +101,15 @@ function cancelPrefetch() {
       v-if="!readonly"
       :class="
         cn(
-          'mt-2 size-[7px] shrink-0 rounded-full',
-          item.is_read ? 'shadow-[inset_0_0_0_1.5px_var(--border)]' : 'bg-primary'
+          'mt-1.5 h-4 w-0.5 shrink-0 rounded-full',
+          item.is_read ? 'bg-transparent' : 'bg-primary'
         )
       "
       aria-hidden="true"
     />
 
     <div class="min-w-0 flex-1">
-      <h3 class="m-0 text-[15px] leading-snug font-semibold tracking-tight">
+      <h3 class="m-0 text-[15px] leading-snug font-medium">
         <a
           dir="auto"
           :href="item.resolved_link || item.link || '#'"
@@ -109,11 +117,12 @@ function cancelPrefetch() {
           rel="noopener noreferrer"
           :class="
             cn(
-              'outline-none transition-colors hover:text-primary focus-visible:text-primary',
+              'rounded-sm outline-none transition-colors duration-150 hover:text-primary focus-visible:underline focus-visible:underline-offset-2',
               !readonly && item.is_read && 'font-normal text-muted-foreground'
             )
           "
           @click.prevent="emit('open', item)"
+          @focus="prefetch(false)"
           >{{ item.title }}</a
         >
       </h3>
@@ -127,48 +136,48 @@ function cancelPrefetch() {
       </p>
 
       <div
-        class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-muted-foreground [&>*+*]:before:me-2 [&>*+*]:before:text-muted-foreground/50 [&>*+*]:before:content-['·']"
+        class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
       >
-        <Badge
-          v-if="item.category && item.category !== 'other'"
-          variant="outline"
-          :class="cn('border px-2', categoryBadge(item.category))"
-        >
+        <span v-if="item.category && item.category !== 'other'">
           {{ categoryName }}
-        </Badge>
-        <span class="max-w-[16rem] truncate">{{ item.feed_title }}</span>
-        <span v-if="item.author" class="max-w-[12rem] truncate">{{ item.author }}</span>
+        </span>
+        <span v-if="item.feed_title" class="max-w-[16rem] truncate">
+          {{ item.feed_title }}
+        </span>
+        <span v-if="item.author" class="max-w-[12rem] truncate">
+          {{ item.author }}
+        </span>
         <span v-if="meta.host" class="hidden sm:inline">{{ meta.host }}</span>
         <span>{{ meta.time }}</span>
         <span
           v-if="item.reader_count"
           class="inline-flex items-center gap-1"
-          :title="`${item.reader_count} people read this here`"
+          :title="t('item.readersTitle', { count: format.number(item.reader_count) })"
         >
-          <Eye class="size-3" />
-          <span class="tabular-nums">{{ item.reader_count }}</span>
+          <Eye class="size-3.5" aria-hidden="true" />
+          <span class="tabular-nums">{{ format.number(item.reader_count) }}</span>
         </span>
         <span
           v-if="item.like_count"
           class="inline-flex items-center gap-1"
-          :title="`${item.like_count} people liked this`"
+          :title="t('item.likesTitle', { count: format.number(item.like_count) })"
         >
-          <Star class="size-3 text-[var(--star)]" />
-          <span class="tabular-nums">{{ item.like_count }}</span>
+          <Star class="size-3.5" aria-hidden="true" />
+          <span class="tabular-nums">{{ format.number(item.like_count) }}</span>
         </span>
         <a
           v-if="item.comments_url"
           :href="item.comments_url"
           target="_blank"
           rel="noopener noreferrer"
-          class="underline decoration-border underline-offset-2 outline-none transition-colors hover:text-primary"
+          class="underline decoration-border underline-offset-2 outline-none transition-colors hover:text-foreground focus-visible:text-foreground"
           >{{ t('item.discussion') }}</a
         >
       </div>
     </div>
 
     <div
-      class="flex shrink-0 items-center gap-0.5 transition-opacity [@media(hover:hover)]:lg:opacity-0 [@media(hover:hover)]:lg:group-hover:opacity-100 [@media(hover:hover)]:lg:group-focus-within:opacity-100"
+      class="flex shrink-0 items-center gap-0.5 self-start transition-opacity duration-150 [@media(hover:hover)]:lg:opacity-0 [@media(hover:hover)]:lg:group-hover:opacity-100 [@media(hover:hover)]:lg:group-focus-within:opacity-100"
       :class="(item.is_favorite || selected) && '[@media(hover:hover)]:lg:opacity-100'"
     >
       <Tooltip>
@@ -176,6 +185,7 @@ function cancelPrefetch() {
           <Button
             variant="ghost"
             size="icon-sm"
+            class="size-8"
             :aria-label="t('item.readHere')"
             @click="emit('read-here', item)"
           >
@@ -190,9 +200,10 @@ function cancelPrefetch() {
           <Button
             variant="ghost"
             size="icon-sm"
+            class="size-8"
             :aria-label="item.is_read_later ? t('item.removeReadLater') : t('item.readLater')"
             :aria-pressed="!!item.is_read_later"
-            :class="item.is_read_later && 'text-primary hover:opacity-80'"
+            :class="item.is_read_later && 'text-primary'"
             @click="emit('toggle-read-later', item)"
           >
             <Bookmark :class="item.is_read_later && 'fill-current'" />
@@ -208,9 +219,10 @@ function cancelPrefetch() {
           <Button
             variant="ghost"
             size="icon-sm"
+            class="size-8"
             :aria-label="item.is_favorite ? t('item.removeFavorite') : t('item.addFavorite')"
             :aria-pressed="!!item.is_favorite"
-            :class="item.is_favorite && 'text-[var(--star)] hover:opacity-80'"
+            :class="item.is_favorite && 'text-primary'"
             @click="emit('toggle-favorite', item)"
           >
             <Star :class="item.is_favorite && 'fill-current'" />
@@ -226,6 +238,7 @@ function cancelPrefetch() {
           <Button
             variant="ghost"
             size="icon-sm"
+            class="size-8"
             :aria-label="item.is_read ? t('item.markUnread') : t('item.markRead')"
             @click="emit('toggle-read', item)"
           >
@@ -243,6 +256,7 @@ function cancelPrefetch() {
           <Button
             variant="ghost"
             size="icon-sm"
+            class="size-8"
             :aria-label="t('item.markAbove')"
             @click="emit('mark-above', item)"
           >

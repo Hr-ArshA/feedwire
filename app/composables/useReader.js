@@ -1,4 +1,4 @@
-import { hostOf, intervalLabel } from '~/utils/format.js';
+import { hostOf } from '~/utils/format.js';
 import { queueReadState } from '~/lib/local-db.js';
 
 const PAGE_SIZE = 50;
@@ -36,10 +36,6 @@ function initialState() {
   };
 }
 
-let toastTimer = null;
-let itemsRequest = 0;
-let indexTimer = null;
-
 /**
  * Shared reader state. `key` separates the public landing page from the
  * authenticated reader so the two never fight over the same arrays.
@@ -47,7 +43,11 @@ let indexTimer = null;
 export function useReader(key = 'reader') {
   const state = useState(key, initialState);
   const publicMode = key === 'public';
-  const { t } = useI18n();
+  const { t, format } = useI18n();
+
+  let toastTimer = null;
+  const itemsRequest = useState(`${key}:itemsRequest`, () => 0);
+  let indexTimer = null;
 
   function notify(message, type = 'info') {
     state.value.toast = { message, type };
@@ -86,7 +86,8 @@ export function useReader(key = 'reader') {
   }
 
   async function loadItems({ append = false } = {}) {
-    const request = ++itemsRequest;
+    itemsRequest.value += 1;
+    const request = itemsRequest.value;
     state.value.loading = true;
 
     const offset = append
@@ -119,7 +120,7 @@ export function useReader(key = 'reader') {
 
     try {
       const data = await $fetch(`${endpoint}?${params}`);
-      if (request !== itemsRequest) return;
+      if (request !== itemsRequest.value) return;
       if (append) {
         const seen = new Set(state.value.items.map((entry) => entry.id));
         const fresh = data.items.filter((entry) => !seen.has(entry.id));
@@ -133,11 +134,11 @@ export function useReader(key = 'reader') {
       if (data.categories) state.value.categories = data.categories;
       state.value.error = null;
     } catch (error) {
-      if (request === itemsRequest) {
+      if (request === itemsRequest.value) {
         state.value.error = error?.data?.error ?? error.message;
       }
     } finally {
-      if (request === itemsRequest) state.value.loading = false;
+      if (request === itemsRequest.value) state.value.loading = false;
     }
   }
 
@@ -240,8 +241,8 @@ export function useReader(key = 'reader') {
       state.value.index = { ...state.value.index, ...data };
       notify(
         data.pending > 0
-          ? `Re-indexing ${data.pending} items…`
-          : 'Index is up to date'
+          ? t('toast.reindexing', { count: format.number(data.pending) })
+          : t('toast.indexUpToDate')
       );
     } catch (error) {
       notify(error?.data?.error ?? error.message, 'error');
@@ -275,7 +276,7 @@ export function useReader(key = 'reader') {
         navigator.serviceWorker?.ready
           .then((registration) => registration.sync?.register('sync-read-state'))
           .catch(() => {});
-        notify('Saved offline — it will sync when you reconnect');
+        notify(t('toast.offlineSaved'));
         return;
       }
       item.is_read = previous;
@@ -297,7 +298,7 @@ export function useReader(key = 'reader') {
         body: { isFavorite: next },
       });
       state.value.stats = data.stats;
-      notify(next ? 'Added to favorites' : 'Removed from favorites');
+      notify(next ? t('toast.addedFavorite') : t('toast.removedFavorite'));
     } catch (error) {
       item.is_favorite = !next;
       state.value.stats.favorites += next ? -1 : 1;
@@ -319,7 +320,7 @@ export function useReader(key = 'reader') {
         body: { isReadLater: next },
       });
       state.value.stats = data.stats;
-      notify(next ? 'Saved to read later' : 'Removed from read later');
+      notify(next ? t('toast.savedReadLater') : t('toast.removedReadLater'));
     } catch (error) {
       item.is_read_later = !next;
       state.value.stats.read_later = Math.max(
@@ -361,15 +362,21 @@ export function useReader(key = 'reader') {
       );
       if (failed.length) {
         notify(
-          `Refreshed ${data.results.length - failed.length}/${data.results.length} feeds · ${added} new`,
+          t('toast.refreshedPartial', {
+            ok: format.number(data.results.length - failed.length),
+            total: format.number(data.results.length),
+            added: format.number(added),
+          }),
           'error'
         );
-      } else {
+      } else if (added) {
         notify(
-          added
-            ? `Fetched ${added} new item${added === 1 ? '' : 's'}`
-            : 'Already up to date'
+          t(added === 1 ? 'toast.fetchedOne' : 'toast.fetchedNew', {
+            count: format.number(added),
+          })
         );
+      } else {
+        notify(t('toast.upToDate'));
       }
       await loadItems();
     } catch (error) {
@@ -389,12 +396,16 @@ export function useReader(key = 'reader') {
       state.value.stats = data.stats;
       if (data.result.error) {
         notify(data.result.error, 'error');
-      } else {
+      } else if (data.result.inserted) {
+        const count = data.result.inserted;
         notify(
-          data.result.inserted
-            ? `${feed.title}: ${data.result.inserted} new item${data.result.inserted === 1 ? '' : 's'}`
-            : `${feed.title}: up to date`
+          t(count === 1 ? 'toast.feedOneNewItem' : 'toast.feedNewItems', {
+            feed: feed.title,
+            count: format.number(count),
+          })
         );
+      } else {
+        notify(t('toast.feedUpToDate', { feed: feed.title }));
       }
       await loadItems();
     } catch (error) {
@@ -413,8 +424,11 @@ export function useReader(key = 'reader') {
       state.value.stats = data.stats;
       notify(
         minutes === 0
-          ? `${feed.title}: polling paused`
-          : `${feed.title}: refreshing every ${intervalLabel(minutes)}`
+          ? t('toast.pollingPaused', { feed: feed.title })
+          : t('toast.pollingInterval', {
+              feed: feed.title,
+              interval: format.interval(minutes),
+            })
       );
     } catch (error) {
       notify(error?.data?.error ?? error.message, 'error');
@@ -432,8 +446,8 @@ export function useReader(key = 'reader') {
       state.value.stats = data.stats;
       notify(
         enabled
-          ? `Push notifications on for ${feed.title}`
-          : `Push notifications off for ${feed.title}`
+          ? t('toast.pushOn', { feed: feed.title })
+          : t('toast.pushOff', { feed: feed.title })
       );
     } catch (error) {
       notify(error?.data?.error ?? error.message, 'error');
@@ -453,16 +467,29 @@ export function useReader(key = 'reader') {
 
       if (data.discovered) {
         notify(
-          `Found the feed at ${hostOf(data.feed.url)} — added ${data.feed.title || 'feed'}`
+          t('toast.discovered', {
+            host: hostOf(data.feed.url),
+            title: data.feed.title || t('view.feed'),
+          })
         );
       } else if (data.reused) {
+        const itemCount =
+          data.feeds.find((entry) => entry.id === data.feed.id)?.item_count ?? 0;
         notify(
-          `${data.feed.title || 'Feed'} was already indexed — shared ${data.feeds.find((f) => f.id === data.feed.id)?.item_count ?? 0} items, no re-vectorising needed`
+          t('toast.sharedFeed', {
+            title: data.feed.title || t('view.feed'),
+            count: format.number(itemCount),
+          })
         );
       } else if (data.inserted) {
-        notify(`Added ${data.feed.title || 'feed'} · ${data.inserted} items`);
+        notify(
+          t('toast.addedFeedItems', {
+            title: data.feed.title || t('view.feed'),
+            count: format.number(data.inserted),
+          })
+        );
       } else {
-        notify(`Added ${data.feed.title || 'feed'}`);
+        notify(t('toast.addedFeed', { title: data.feed.title || t('view.feed') }));
       }
 
       await setView('feed', data.feed.id);
@@ -481,7 +508,7 @@ export function useReader(key = 'reader') {
       const data = await $fetch(`/api/feeds/${feed.id}`, { method: 'DELETE' });
       state.value.feeds = data.feeds;
       state.value.stats = data.stats;
-      notify(`Unsubscribed from ${feed.title}`);
+      notify(t('toast.unsubscribed', { feed: feed.title }));
       if (
         state.value.view.kind === 'feed' &&
         state.value.view.feedId === feed.id
@@ -506,9 +533,19 @@ export function useReader(key = 'reader') {
       });
       state.value.feeds = data.feeds;
       state.value.stats = data.stats;
-      const parts = [`Imported ${data.imported} new feed${data.imported === 1 ? '' : 's'}`];
-      if (data.reused) parts.push(`${data.reused} already known`);
-      if (data.failed?.length) parts.push(`${data.failed.length} failed`);
+      const parts = [
+        t(data.imported === 1 ? 'toast.importedOne' : 'toast.imported', {
+          count: format.number(data.imported),
+        }),
+      ];
+      if (data.reused) {
+        parts.push(t('toast.importedKnown', { count: format.number(data.reused) }));
+      }
+      if (data.failed?.length) {
+        parts.push(
+          t('toast.importedFailed', { count: format.number(data.failed.length) })
+        );
+      }
       notify(parts.join(' · '), data.failed?.length ? 'error' : 'info');
       await loadItems();
       return data;
@@ -532,15 +569,24 @@ export function useReader(key = 'reader') {
         method: 'POST',
         body: {
           feedId,
-          filter: state.value.view.kind === 'favorite' ? 'favorite' : 'all',
+          filter:
+            state.value.view.kind === 'favorite'
+              ? 'favorite'
+              : state.value.view.kind === 'readlater'
+                ? 'readlater'
+                : 'all',
+          category: state.value.category,
+          tag: state.value.tag,
         },
       });
       state.value.feeds = data.feeds;
       state.value.stats = data.stats;
       notify(
         data.changed
-          ? `Marked ${data.changed} item${data.changed === 1 ? '' : 's'} as read`
-          : 'Nothing left unread here'
+          ? t(data.changed === 1 ? 'toast.markedOneRead' : 'toast.markedRead', {
+              count: format.number(data.changed),
+            })
+          : t('toast.nothingUnread')
       );
       await loadItems();
     } catch (error) {
@@ -575,10 +621,12 @@ export function useReader(key = 'reader') {
 
       notify(
         data.changed
-          ? `Marked ${data.changed} item${data.changed === 1 ? '' : 's'} above as read`
+          ? t(data.changed === 1 ? 'toast.markedOneAbove' : 'toast.markedAbove', {
+              count: format.number(data.changed),
+            })
           : unreadAbove.length
-            ? 'Nothing above was unread'
-            : 'Nothing above to mark'
+            ? t('toast.nothingAboveUnread')
+            : t('toast.nothingAbove')
       );
     } catch (error) {
       notify(error?.data?.error ?? error.message, 'error');

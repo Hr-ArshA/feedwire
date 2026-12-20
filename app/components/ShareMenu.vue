@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import {
   AtSign,
   Briefcase,
@@ -28,6 +28,8 @@ const props = defineProps({
   title: { type: String, default: '' },
   class: { type: null, default: '' },
 });
+
+const { t } = useI18n();
 
 const copied = ref(false);
 let copyTimer = null;
@@ -100,14 +102,12 @@ async function copyLink() {
   }, 2000);
 }
 
-/**
- * Instagram has no web share endpoint: copy the link and open the app so the
- * reader can paste it into a story or bio.
- */
 async function shareInstagram() {
   await copyLink();
   window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
 }
+
+onBeforeUnmount(() => clearTimeout(copyTimer));
 </script>
 
 <template>
@@ -117,10 +117,10 @@ async function shareInstagram() {
         variant="outline"
         size="sm"
         :class="cn(props.class)"
-        aria-label="Share this story"
+        :aria-label="t('share.aria')"
       >
         <Share2 />
-        <span class="hidden sm:inline">Share</span>
+        <span class="hidden sm:inline">{{ t('share.label') }}</span>
       </Button>
     </DropdownMenuTrigger>
 
@@ -147,7 +147,7 @@ async function shareInstagram() {
       <DropdownMenuItem @select="copyLink">
         <Check v-if="copied" />
         <Link2 v-else />
-        {{ copied ? 'Link copied' : 'Copy link' }}
+        {{ copied ? t('share.copied') : t('share.copy') }}
       </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>

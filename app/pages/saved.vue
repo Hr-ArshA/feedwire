@@ -4,10 +4,10 @@ import { ArrowLeft, HardDriveDownload, Trash2, WifiOff } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { listLocalArticles, deleteLocalArticle } from '@/lib/local-db.js';
-import { timeAgo } from '@/utils/format.js';
 
-useHead({ title: 'Offline library · Feedwire' });
+const { t, format } = useI18n();
 
+useHead(() => ({ title: `${t('saved.title')} · Feedwire` }));
 useSeoMeta({ robots: 'noindex,nofollow' });
 
 const articles = ref([]);
@@ -39,26 +39,25 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="mx-auto max-w-[760px] px-3 py-5 pb-24 sm:px-6 sm:py-8 lg:pb-8">
+  <div class="mx-auto max-w-[760px] px-4 py-6 pb-24 sm:px-6 lg:pb-8">
     <div class="mb-4 flex items-center justify-between gap-3">
       <Button variant="ghost" size="sm" as-child>
         <NuxtLink to="/reader">
-          <ArrowLeft />
-          Back
+          <ArrowLeft class="rtl:rotate-180" />
+          {{ t('action.back') }}
         </NuxtLink>
       </Button>
     </div>
 
-    <div class="mb-5">
-      <h1 class="inline-flex items-center gap-2 text-xl font-bold tracking-tight">
-        <HardDriveDownload class="size-5 text-primary" />
-        Offline library
+    <header class="mb-6 border-b pb-5">
+      <h1 class="flex items-center gap-2.5 font-display text-3xl leading-tight font-medium">
+        <HardDriveDownload class="size-5 text-primary" aria-hidden="true" />
+        {{ t('saved.title') }}
       </h1>
-      <p class="mt-1.5 text-sm text-muted-foreground">
-        Every story you open is saved on this device, so it stays readable
-        without an internet connection.
+      <p class="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+        {{ t('saved.subtitle') }}
       </p>
-    </div>
+    </header>
 
     <div v-if="failure" class="rounded-lg border border-dashed px-4 py-5 text-sm">
       {{ failure }}
@@ -72,10 +71,10 @@ onMounted(load);
       v-else-if="!articles.length"
       class="flex flex-col items-center gap-2 rounded-xl border border-dashed px-6 py-14 text-center"
     >
-      <WifiOff class="size-7 text-muted-foreground" />
-      <h2 class="text-base font-semibold">Nothing saved yet</h2>
-      <p class="max-w-sm text-sm text-muted-foreground">
-        Open any story in the reader and it will appear here automatically.
+      <WifiOff class="size-6 text-muted-foreground" aria-hidden="true" />
+      <h2 class="text-base font-medium">{{ t('saved.nothing') }}</h2>
+      <p class="max-w-sm text-sm leading-relaxed text-muted-foreground">
+        {{ t('saved.emptyText') }}
       </p>
     </div>
 
@@ -83,30 +82,28 @@ onMounted(load);
       <li
         v-for="article in articles"
         :key="article.id"
-        class="flex items-start gap-2 rounded-xl border bg-card px-3.5 py-3"
+        class="flex items-start gap-2 rounded-xl border bg-card px-3 py-3"
       >
         <NuxtLink
           :to="`/item/${article.id}`"
-          class="min-w-0 flex-1 outline-none"
+          class="min-w-0 flex-1 rounded-md px-1 py-0.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
         >
-          <p class="line-clamp-2 text-sm font-semibold leading-snug">
+          <p dir="auto" class="line-clamp-2 text-[15px] leading-snug font-medium">
             {{ article.title }}
           </p>
           <p
-            class="mt-1 flex flex-wrap items-center gap-x-2 text-[11.5px] text-muted-foreground"
+            class="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"
           >
             <span class="max-w-[14rem] truncate">{{ article.feed_title }}</span>
-            <span>·</span>
-            <span>saved {{ timeAgo(article.savedAt) }}</span>
-            <span v-if="article.translation?.text" class="text-primary">
-              · فارسی
-            </span>
+            <span aria-hidden="true">·</span>
+            <span>{{ t('saved.savedAgo', { time: format.timeAgo(article.savedAt) }) }}</span>
+            <span v-if="article.translation?.text" class="text-primary">· فارسی</span>
           </p>
         </NuxtLink>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Remove from offline library"
+          :aria-label="t('saved.removeAria')"
           class="shrink-0 hover:text-destructive"
           @click="remove(article)"
         >

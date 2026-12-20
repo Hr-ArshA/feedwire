@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue';
-import { Check, Loader2, Plus, Rss, Sparkles } from '@lucide/vue';
+import { Check, Loader2, Plus, Rss } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { POPULAR_FEEDS, sameFeedUrl } from '@/lib/popular-feeds.js';
@@ -21,6 +21,7 @@ const props = defineProps({
 });
 
 const { state, addFeed } = useReader();
+const { t } = useI18n();
 
 const open = ref(false);
 const url = ref('');
@@ -68,34 +69,30 @@ async function submit() {
         size="icon"
         :class="
           cn(
-            'fixed end-4 bottom-20 z-40 size-14 rounded-full shadow-lg shadow-primary/25 sm:hidden',
+            'fixed end-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 size-12 rounded-full shadow-lg sm:hidden',
             props.class
           )
         "
-        aria-label="Add feed"
+        :aria-label="t('addFeed.title')"
       >
-        <Plus class="size-6" />
+        <Plus class="size-5" />
       </Button>
       <Button v-else variant="outline" :class="cn(props.class)">
         <Plus />
-        Add feed
+        {{ t('addFeed.title') }}
       </Button>
     </DialogTrigger>
 
     <DialogContent class="max-h-[85dvh] overflow-y-auto">
       <DialogHeader>
-        <DialogTitle>Add a feed</DialogTitle>
-        <DialogDescription>
-          Paste a feed URL or just the website — we look for its RSS/Atom feed.
-          Feeds are shared across everyone, so a feed that is already indexed is
-          reused without re-vectorising its stories.
-        </DialogDescription>
+        <DialogTitle>{{ t('addFeed.title') }}</DialogTitle>
+        <DialogDescription>{{ t('addFeed.description') }}</DialogDescription>
       </DialogHeader>
 
       <form class="flex flex-col gap-3" @submit.prevent="submit">
         <div class="relative flex items-center">
           <Rss
-            class="pointer-events-none absolute start-3 size-3.5 text-muted-foreground"
+            class="pointer-events-none absolute start-3 size-4 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
@@ -104,25 +101,22 @@ async function submit() {
             type="text"
             inputmode="url"
             spellcheck="false"
-            aria-label="Feed or site URL"
-            placeholder="example.com or https://example.com/feed.xml"
+            :aria-label="t('addFeed.urlLabel')"
+            :placeholder="t('addFeed.placeholder')"
             class="ps-9"
           />
         </div>
 
         <DialogFooter>
           <Button type="submit" :disabled="state.adding" class="w-full sm:w-auto">
-            {{ state.adding ? 'Adding…' : 'Add feed' }}
+            {{ state.adding ? t('addFeed.adding') : t('addFeed.title') }}
           </Button>
         </DialogFooter>
       </form>
 
       <div class="border-t pt-4">
-        <p
-          class="mb-2.5 inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase"
-        >
-          <Sparkles class="size-3 text-primary" />
-          Popular feeds
+        <p class="mb-2.5 text-[13px] font-medium text-muted-foreground">
+          {{ t('addFeed.popular') }}
         </p>
 
         <ul class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -132,17 +126,17 @@ async function submit() {
               :disabled="isSubscribed(feed) || addingUrl === feed.url"
               :class="
                 cn(
-                  'flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-start text-sm outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40',
+                  'flex min-h-11 w-full items-center gap-2 rounded-md border px-3 py-2 text-start text-sm outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/40',
                   isSubscribed(feed)
                     ? 'border-border bg-muted/50 text-muted-foreground'
-                    : 'border-border bg-card hover:border-ring/60 hover:bg-accent'
+                    : 'border-border bg-card hover:bg-accent'
                 )
               "
               @click="addSuggested(feed)"
             >
               <span class="min-w-0 flex-1">
                 <span class="block truncate font-medium">{{ feed.title }}</span>
-                <span class="block truncate text-[11px] text-muted-foreground">
+                <span class="block truncate text-xs text-muted-foreground">
                   {{ feed.tag }}
                 </span>
               </span>
@@ -152,7 +146,7 @@ async function submit() {
               />
               <Check
                 v-else-if="isSubscribed(feed)"
-                class="size-4 shrink-0 text-primary"
+                class="size-4 shrink-0 text-muted-foreground"
               />
               <Plus v-else class="size-4 shrink-0 text-muted-foreground" />
             </button>

@@ -2,7 +2,6 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { ChevronDown, Rss, Search } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
   DropdownMenu,
@@ -18,7 +17,7 @@ const props = defineProps({
 });
 
 const { state, setView } = useReader();
-const { t } = useI18n();
+const { t, format } = useI18n();
 
 const open = ref(false);
 const query = ref('');
@@ -33,8 +32,8 @@ const current = computed(() => {
   );
 });
 
-const label = computed(
-  () => current.value?.title || (current.value ? hostOf(current.value.url) : t('view.allFeeds'))
+const label = computed(() =>
+  current.value?.title || (current.value ? hostOf(current.value.url) : t('view.allFeeds'))
 );
 
 const filteredFeeds = computed(() => {
@@ -61,13 +60,13 @@ watch(open, (value) => {
       <Button
         variant="outline"
         :class="cn('w-full justify-between gap-2', props.class)"
-        aria-label="Choose a feed"
+        :aria-label="t('feedPicker.choose')"
       >
         <span class="flex min-w-0 items-center gap-2">
-          <Rss class="size-3.5 shrink-0 text-muted-foreground" />
+          <Rss class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span class="truncate">{{ label }}</span>
         </span>
-        <ChevronDown class="size-4 shrink-0 opacity-60" />
+        <ChevronDown class="size-4 shrink-0 opacity-60" aria-hidden="true" />
       </Button>
     </DropdownMenuTrigger>
 
@@ -84,7 +83,7 @@ watch(open, (value) => {
       >
         <div class="relative flex items-center">
           <Search
-            class="pointer-events-none absolute start-2.5 size-3.5 text-muted-foreground"
+            class="pointer-events-none absolute start-2.5 size-4 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
@@ -93,19 +92,19 @@ watch(open, (value) => {
             type="search"
             :placeholder="t('sidebar.searchFeeds')"
             :aria-label="t('sidebar.searchFeeds')"
-            class="h-8 ps-8 text-sm"
+            class="h-9 ps-8 text-sm"
           />
         </div>
       </div>
 
       <DropdownMenuItem
-        :class="state.view.kind === 'all' && 'bg-accent text-accent-foreground'"
+        :class="state.view.kind === 'all' && 'bg-secondary text-foreground'"
         @select="setView('all')"
       >
         <span class="flex-1 truncate">{{ t('view.allFeeds') }}</span>
-        <Badge variant="secondary" class="px-1.5 text-[11px] tabular-nums">
-          {{ state.stats.total }}
-        </Badge>
+        <span class="text-xs text-muted-foreground tabular-nums">
+          {{ format.number(state.stats.total) }}
+        </span>
       </DropdownMenuItem>
 
       <DropdownMenuItem
@@ -114,7 +113,7 @@ watch(open, (value) => {
         :class="
           state.view.kind === 'feed' &&
           state.view.feedId === feed.id &&
-          'bg-accent text-accent-foreground'
+          'bg-secondary text-foreground'
         "
         @select="setView('feed', feed.id)"
       >
@@ -124,26 +123,22 @@ watch(open, (value) => {
             {{ hostOf(feed.url) }}
           </span>
         </span>
-        <Badge
+        <span
           v-if="feed.unread_count"
-          variant="secondary"
-          class="px-1.5 text-[11px] tabular-nums"
+          class="text-xs text-muted-foreground tabular-nums"
         >
-          {{ feed.unread_count }}
-        </Badge>
+          {{ format.number(feed.unread_count) }}
+        </span>
       </DropdownMenuItem>
 
       <p
         v-if="state.feeds.length && !filteredFeeds.length"
-        class="px-2 py-3 text-xs text-muted-foreground"
+        class="px-2 py-3 text-[13px] text-muted-foreground"
       >
         {{ t('sidebar.noFeedsMatch') }}
       </p>
 
-      <p
-        v-if="!state.feeds.length"
-        class="px-2 py-3 text-xs text-muted-foreground"
-      >
+      <p v-if="!state.feeds.length" class="px-2 py-3 text-[13px] text-muted-foreground">
         {{ t('sidebar.noFeedsYet') }}
       </p>
     </DropdownMenuContent>

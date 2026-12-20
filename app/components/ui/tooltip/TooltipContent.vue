@@ -14,13 +14,15 @@ const props = defineProps({
       :side-offset="sideOffset"
       :class="
         cn(
-          'z-50 w-fit origin-(--reka-tooltip-content-transform-origin) rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground shadow-md animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
+          'z-50 w-fit origin-(--reka-tooltip-content-transform-origin) rounded-md border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md',
+          'data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95',
+          'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
           props.class
         )
       "
     >
       <slot />
-      <TooltipArrow class="fill-primary" :width="8" :height="4" />
+      <TooltipArrow class="fill-popover" :width="8" :height="4" />
     </TooltipContent>
   </TooltipPortal>
 </template>

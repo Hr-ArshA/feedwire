@@ -6,6 +6,7 @@ import { onBeforeUnmount, ref } from 'vue';
  * caller gets a clear "not available" state instead of silence.
  */
 export function useSpeech() {
+  const { t } = useI18n();
   const supported = ref(false);
   const speaking = ref(false);
   const paused = ref(false);
@@ -79,7 +80,7 @@ export function useSpeech() {
     utterance.onerror = (event) => {
       // "interrupted" and "canceled" are our own stop() calls.
       if (!['interrupted', 'canceled'].includes(event.error)) {
-        error.value = 'This device could not read the text aloud.';
+        error.value = t('speech.failed');
       }
       reset();
     };
@@ -88,14 +89,14 @@ export function useSpeech() {
 
   function speak(text, lang = 'en') {
     if (!supported.value) {
-      error.value = 'This browser has no speech engine.';
+      error.value = t('speech.unsupported');
       return false;
     }
     window.speechSynthesis.cancel();
     error.value = null;
     queue = chunkText(text);
     if (!queue.length) {
-      error.value = 'There is no text to read.';
+      error.value = t('speech.noText');
       return false;
     }
     index = 0;
@@ -106,7 +107,7 @@ export function useSpeech() {
     // Voices load asynchronously on some browsers; setting lang still works.
     const voice = pickVoice(currentLang);
     if (!voice) {
-      error.value = `No ${currentLang} voice is installed on this device.`;
+      error.value = t('speech.noVoice', { lang: currentLang });
     }
     speakNext();
     return true;
