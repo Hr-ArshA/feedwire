@@ -281,20 +281,18 @@ export async function createPasswordReset(userId) {
   return token;
 }
 
-/** Returns the user id for a valid, unexpired token and burns it. */
+/** Returns the user id for a valid, unexpired token and burns it atomically. */
 export async function consumePasswordReset(token) {
   const value = String(token ?? '').trim();
   if (!value) return null;
   const tokenHash = hashToken(value);
   const { rows } = await query(
-    `SELECT user_id FROM password_resets
-      WHERE token_hash = $1 AND expires_at > now()`,
+    `DELETE FROM password_resets
+      WHERE token_hash = $1 AND expires_at > now()
+      RETURNING user_id`,
     [tokenHash]
   );
-  const row = rows[0];
-  if (!row) return null;
-  await query('DELETE FROM password_resets WHERE token_hash = $1', [tokenHash]);
-  return row.user_id;
+  return rows[0]?.user_id ?? null;
 }
 
 /**

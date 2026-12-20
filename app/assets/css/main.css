@@ -1,3 +1,5 @@
+@import '@fontsource-variable/vazirmatn';
+@import '@fontsource-variable/newsreader';
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
@@ -6,83 +8,61 @@
 :root {
   --radius: 0.75rem;
 
-  --background: oklch(0.985 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.66 0.19 41);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.968 0 0);
-  --muted-foreground: oklch(0.552 0 0);
-  --accent: oklch(0.968 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.66 0.19 41);
-  --star: oklch(0.78 0.15 80);
+  --background: #f7f4ee;
+  --foreground: #1f1b16;
+  --card: #fdfbf7;
+  --card-foreground: #1f1b16;
+  --popover: #fdfbf7;
+  --popover-foreground: #1f1b16;
+  --primary: #b4460f;
+  --primary-foreground: #fffaf3;
+  --secondary: #efe9df;
+  --secondary-foreground: #1f1b16;
+  --muted: #efe9df;
+  --muted-foreground: #6b6257;
+  --accent: #efe9df;
+  --accent-foreground: #1f1b16;
+  --destructive: #b42318;
+  --destructive-foreground: #fffaf3;
+  --border: #1f1b161a;
+  --input: #1f1b1624;
+  --ring: #b4460f;
+  --star: #b4460f;
 
-  --cat-technology: oklch(0.62 0.19 258);
-  --cat-security: oklch(0.64 0.21 27);
-  --cat-science: oklch(0.65 0.17 150);
-  --cat-business: oklch(0.72 0.15 74);
-  --cat-world: oklch(0.6 0.2 300);
-  --cat-culture: oklch(0.65 0.21 350);
-  --cat-health: oklch(0.68 0.12 190);
-  --cat-design: oklch(0.6 0.2 285);
-  --cat-gaming: oklch(0.68 0.18 50);
-  --cat-other: oklch(0.55 0.02 260);
-
-  --accent-orange: oklch(0.66 0.19 41);
-  --accent-blue: oklch(0.58 0.19 258);
-  --accent-emerald: oklch(0.6 0.15 160);
-  --accent-violet: oklch(0.6 0.2 295);
-  --accent-rose: oklch(0.62 0.21 15);
+  --accent-orange: #b4460f;
+  --accent-blue: #1d4ed8;
+  --accent-emerald: #047857;
+  --accent-violet: #6d28d9;
+  --accent-rose: #be123c;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.196 0.004 260);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.68 0.19 41);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: oklch(0.68 0.19 41);
-  --star: oklch(0.8 0.15 80);
+  --background: #161513;
+  --foreground: #efe9de;
+  --card: #1c1a18;
+  --card-foreground: #efe9de;
+  --popover: #1c1a18;
+  --popover-foreground: #efe9de;
+  --primary: #f08a3c;
+  --primary-foreground: #1c1a18;
+  --secondary: #262421;
+  --secondary-foreground: #efe9de;
+  --muted: #262421;
+  --muted-foreground: #9a9287;
+  --accent: #262421;
+  --accent-foreground: #efe9de;
+  --destructive: #f87171;
+  --destructive-foreground: #1c1a18;
+  --border: #efe9de1a;
+  --input: #efe9de29;
+  --ring: #f08a3c;
+  --star: #f08a3c;
 
-  --cat-technology: oklch(0.72 0.16 258);
-  --cat-security: oklch(0.72 0.18 27);
-  --cat-science: oklch(0.75 0.16 150);
-  --cat-business: oklch(0.8 0.14 74);
-  --cat-world: oklch(0.72 0.17 300);
-  --cat-culture: oklch(0.75 0.18 350);
-  --cat-health: oklch(0.78 0.11 190);
-  --cat-design: oklch(0.72 0.17 285);
-  --cat-gaming: oklch(0.76 0.16 50);
-  --cat-other: oklch(0.65 0.02 260);
-
-  --accent-orange: oklch(0.68 0.19 41);
-  --accent-blue: oklch(0.7 0.16 258);
-  --accent-emerald: oklch(0.72 0.13 160);
-  --accent-violet: oklch(0.72 0.17 295);
-  --accent-rose: oklch(0.72 0.18 15);
+  --accent-orange: #f08a3c;
+  --accent-blue: #7aa2ff;
+  --accent-emerald: #5ddba8;
+  --accent-violet: #b9a3ff;
+  --accent-rose: #ff8fa3;
 }
 
 @theme inline {
@@ -106,6 +86,15 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  --font-sans:
+    'Vazirmatn Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display:
+    'Newsreader Variable', 'Vazirmatn Variable', Georgia, Cambria, serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas,
+    'Liberation Mono', monospace;
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -127,21 +116,22 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family:
-      ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
-      'Helvetica Neue', Arial, sans-serif;
+    font-family: var(--font-sans);
+    line-height: 1.65;
   }
+
   html[dir='rtl'] body {
-    font-family:
-      'Vazirmatn', ui-sans-serif, system-ui, 'Segoe UI', Tahoma, sans-serif;
     line-height: 1.75;
+    letter-spacing: 0;
   }
 }
 
-/* ---------------------------------------------------------------------------
-   Reader appearance. The settings page toggles these classes on <html>; they
-   are the only place where a user preference is allowed to change tokens.
-   --------------------------------------------------------------------------- */
+/* Appearance preferences. The settings page toggles these classes on <html>. */
+
+html.app-accent-orange {
+  --primary: var(--accent-orange);
+  --ring: var(--accent-orange);
+}
 
 html.app-accent-blue {
   --primary: var(--accent-blue);
@@ -163,30 +153,18 @@ html.app-accent-rose {
   --ring: var(--accent-rose);
 }
 
-html.app-accent-orange {
-  --primary: var(--accent-orange);
-  --ring: var(--accent-orange);
-}
-
 html.app-font-sans body {
-  font-family:
-    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
-    'Helvetica Neue', Arial, sans-serif;
-}
-
-html[dir='rtl'].app-font-sans body {
-  font-family:
-    'Vazirmatn', ui-sans-serif, system-ui, 'Segoe UI', Tahoma, sans-serif;
+  font-family: var(--font-sans);
 }
 
 html.app-font-serif body {
-  font-family: ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
+  font-family: var(--font-display);
 }
 
 html.app-font-mono body {
   font-family:
-    ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono',
-    monospace;
+    ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas,
+    'Liberation Mono', 'Vazirmatn Variable', monospace;
 }
 
 html.app-size-sm {
@@ -201,7 +179,6 @@ html.app-size-lg {
   font-size: 17.5px;
 }
 
-/* Respect the reader's motion preference everywhere, including toasts. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

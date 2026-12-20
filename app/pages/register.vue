@@ -4,11 +4,11 @@ import { Loader2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-useHead({ title: 'Create account · Feedwire' });
-
-useSeoMeta({ robots: 'noindex,nofollow' });
-
 const { register } = useAuth();
+const { t } = useI18n();
+
+useHead(() => ({ title: `${t('auth.registerTitle')} · Feedwire` }));
+useSeoMeta({ robots: 'noindex,nofollow' });
 
 const displayName = ref('');
 const email = ref('');
@@ -20,11 +20,11 @@ const pending = ref(false);
 async function submit() {
   error.value = '';
   if (password.value.length < 8) {
-    error.value = 'Password must be at least 8 characters';
+    error.value = t('auth.errorShort');
     return;
   }
   if (password.value !== confirm.value) {
-    error.value = 'Passwords do not match';
+    error.value = t('auth.errorMismatch');
     return;
   }
 
@@ -37,7 +37,7 @@ async function submit() {
     });
     await navigateTo('/reader');
   } catch (err) {
-    error.value = err?.data?.error ?? err?.statusMessage ?? 'Could not create the account';
+    error.value = err?.data?.error ?? err?.statusMessage ?? t('auth.errorRegister');
   } finally {
     pending.value = false;
   }
@@ -45,85 +45,90 @@ async function submit() {
 </script>
 
 <template>
-  <div class="mx-auto flex max-w-[420px] flex-col px-4 py-12 sm:px-6">
-    <h1 class="text-2xl font-bold tracking-tight">Create your account</h1>
-    <p class="mt-1.5 text-sm text-muted-foreground">
-      You start subscribed to Hacker News — add any other feed afterwards.
+  <div class="mx-auto flex max-w-[420px] flex-col px-4 py-12 sm:px-6 sm:py-16">
+    <h1 class="font-display text-3xl leading-tight font-medium">
+      {{ t('auth.registerTitle') }}
+    </h1>
+    <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
+      {{ t('auth.registerSubtitle') }}
     </p>
 
-    <form class="mt-6 flex flex-col gap-3" @submit.prevent="submit">
-      <div class="flex flex-col gap-1.5">
-        <label for="name" class="text-xs font-semibold text-muted-foreground">
-          Display name <span class="font-normal">(optional)</span>
+    <form class="mt-7 flex flex-col gap-4" @submit.prevent="submit">
+      <div class="flex flex-col gap-2">
+        <label for="name" class="text-[13px] font-medium text-muted-foreground">
+          {{ t('auth.displayName') }}
+          <span class="font-normal">{{ t('auth.optional') }}</span>
         </label>
-        <Input
-          id="name"
-          v-model="displayName"
-          autocomplete="nickname"
-          placeholder="Ada"
-        />
+        <Input id="name" v-model="displayName" autocomplete="nickname" placeholder="Ada" />
       </div>
 
-      <div class="flex flex-col gap-1.5">
-        <label for="email" class="text-xs font-semibold text-muted-foreground">
-          Email
+      <div class="flex flex-col gap-2">
+        <label for="email" class="text-[13px] font-medium text-muted-foreground">
+          {{ t('auth.email') }}
         </label>
         <Input
           id="email"
           v-model="email"
           type="email"
+          dir="ltr"
           autocomplete="email"
           required
           placeholder="you@example.com"
+          class="text-start rtl:text-end"
         />
       </div>
 
-      <div class="flex flex-col gap-1.5">
-        <label for="password" class="text-xs font-semibold text-muted-foreground">
-          Password
+      <div class="flex flex-col gap-2">
+        <label for="password" class="text-[13px] font-medium text-muted-foreground">
+          {{ t('auth.password') }}
         </label>
         <Input
           id="password"
           v-model="password"
           type="password"
+          dir="ltr"
           autocomplete="new-password"
           required
           minlength="8"
-          placeholder="At least 8 characters"
+          :placeholder="t('auth.passwordPlaceholder')"
+          class="text-start rtl:text-end"
         />
       </div>
 
-      <div class="flex flex-col gap-1.5">
-        <label for="confirm" class="text-xs font-semibold text-muted-foreground">
-          Confirm password
+      <div class="flex flex-col gap-2">
+        <label for="confirm" class="text-[13px] font-medium text-muted-foreground">
+          {{ t('auth.confirm') }}
         </label>
         <Input
           id="confirm"
           v-model="confirm"
           type="password"
+          dir="ltr"
           autocomplete="new-password"
           required
-          placeholder="Repeat it"
+          :placeholder="t('auth.repeat')"
+          class="text-start rtl:text-end"
         />
       </div>
 
       <p
         v-if="error"
-        class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+        class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-[13px] text-destructive"
+        role="alert"
       >
         {{ error }}
       </p>
 
       <Button type="submit" class="mt-1 w-full" :disabled="pending">
         <Loader2 v-if="pending" class="animate-spin" />
-        {{ pending ? 'Creating…' : 'Create account' }}
+        {{ pending ? t('auth.creating') : t('action.createAccount') }}
       </Button>
     </form>
 
-    <p class="mt-5 text-center text-xs text-muted-foreground">
-      Already registered?
-      <NuxtLink to="/login" class="font-semibold text-primary hover:underline">
-        Sign in
+    <p class="mt-6 text-center text-[13px] text-muted-foreground">
+      {{ t('auth.alreadyRegistered') }}
+      <NuxtLink to="/login" class="font-medium text-primary hover:underline">
+        {{ t('auth.signInLink') }}
       </NuxtLink>
     </p>
   </div>

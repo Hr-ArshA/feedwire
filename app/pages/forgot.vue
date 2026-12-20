@@ -4,7 +4,9 @@ import { ArrowLeft, Loader2, MailCheck } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-useHead({ title: 'Reset password · Feedwire' });
+const { t } = useI18n();
+
+useHead(() => ({ title: `${t('auth.forgotTitle')} · Feedwire` }));
 useSeoMeta({ robots: 'noindex,nofollow' });
 
 const email = ref('');
@@ -24,8 +26,7 @@ async function submit() {
     devLink.value = data?.resetUrl ?? null;
     sent.value = true;
   } catch (err) {
-    error.value =
-      err?.data?.error ?? err?.statusMessage ?? 'Could not send the reset link';
+    error.value = err?.data?.error ?? err?.statusMessage ?? t('auth.errorForgot');
   } finally {
     pending.value = false;
   }
@@ -33,74 +34,76 @@ async function submit() {
 </script>
 
 <template>
-  <div class="mx-auto flex max-w-[420px] flex-col px-4 py-12 sm:px-6">
-    <h1 class="text-2xl font-bold tracking-tight">Reset your password</h1>
-    <p class="mt-1.5 text-sm text-muted-foreground">
-      Enter the email you signed up with and we will send a single-use reset
-      link that stays valid for one hour.
+  <div class="mx-auto flex max-w-[420px] flex-col px-4 py-12 sm:px-6 sm:py-16">
+    <h1 class="font-display text-3xl leading-tight font-medium">
+      {{ t('auth.forgotTitle') }}
+    </h1>
+    <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
+      {{ t('auth.forgotSubtitle') }}
     </p>
 
     <div
       v-if="sent"
-      class="mt-6 flex flex-col gap-3 rounded-xl border bg-card px-4 py-5"
+      class="mt-7 flex flex-col gap-3 rounded-xl border bg-card p-5"
     >
-      <div class="flex items-center gap-2 text-sm font-semibold">
-        <MailCheck class="size-4 text-primary" />
-        Check your inbox
+      <div class="flex items-center gap-2 text-sm font-medium">
+        <MailCheck class="size-4 text-primary" aria-hidden="true" />
+        {{ t('auth.checkInbox') }}
       </div>
       <p class="text-sm leading-relaxed text-muted-foreground">
-        If an account exists for that address, a reset link is on its way. The
-        link can only be used once.
+        {{ t('auth.sentText') }}
       </p>
       <div v-if="devLink" class="flex flex-col gap-2 rounded-lg border border-dashed p-3">
-        <p class="text-xs text-muted-foreground">
-          No mail provider is configured on this server, so here is the link
-          directly:
+        <p class="text-xs leading-relaxed text-muted-foreground">
+          {{ t('auth.devLink') }}
         </p>
         <Button as-child size="sm" class="self-start">
-          <NuxtLink :to="devLink">Open reset link</NuxtLink>
+          <a :href="devLink">{{ t('auth.openReset') }}</a>
         </Button>
       </div>
       <Button variant="outline" size="sm" class="self-start" as-child>
         <NuxtLink to="/login">
-          <ArrowLeft />
-          Back to sign in
+          <ArrowLeft class="rtl:rotate-180" />
+          {{ t('auth.backSignIn') }}
         </NuxtLink>
       </Button>
     </div>
 
-    <form v-else class="mt-6 flex flex-col gap-3" @submit.prevent="submit">
-      <div class="flex flex-col gap-1.5">
-        <label for="email" class="text-xs font-semibold text-muted-foreground">
-          Email
+    <form v-else class="mt-7 flex flex-col gap-4" @submit.prevent="submit">
+      <div class="flex flex-col gap-2">
+        <label for="email" class="text-[13px] font-medium text-muted-foreground">
+          {{ t('auth.email') }}
         </label>
         <Input
           id="email"
           v-model="email"
           type="email"
+          dir="ltr"
           autocomplete="email"
           required
           placeholder="you@example.com"
+          class="text-start rtl:text-end"
         />
       </div>
 
       <p
         v-if="error"
-        class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+        class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-[13px] text-destructive"
+        role="alert"
       >
         {{ error }}
       </p>
 
       <Button type="submit" class="mt-1 w-full" :disabled="pending">
         <Loader2 v-if="pending" class="animate-spin" />
-        {{ pending ? 'Sending…' : 'Send reset link' }}
+        {{ pending ? t('auth.sending') : t('auth.sendReset') }}
       </Button>
     </form>
 
-    <p v-if="!sent" class="mt-5 text-center text-xs text-muted-foreground">
-      Remembered it?
-      <NuxtLink to="/login" class="font-semibold text-primary hover:underline">
-        Sign in
+    <p v-if="!sent" class="mt-6 text-center text-[13px] text-muted-foreground">
+      {{ t('auth.remembered') }}
+      <NuxtLink to="/login" class="font-medium text-primary hover:underline">
+        {{ t('auth.signInLink') }}
       </NuxtLink>
     </p>
   </div>

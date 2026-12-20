@@ -15,7 +15,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { categoryActive, categoryDot } from '@/lib/categories.js';
+import { categoryDot } from '@/lib/categories.js';
 import { cn } from '@/lib/utils';
 
 const props = defineProps({
@@ -26,7 +26,7 @@ const props = defineProps({
 const { state, publicMode, setView, setOpenMode, setCategory } = useReader(
   props.readerKey
 );
-const { t, locale } = useI18n();
+const { t, locale, format } = useI18n();
 
 const topicQuery = ref('');
 
@@ -52,6 +52,15 @@ const isFiltered = computed(
     state.value.openMode === 'external' ||
     Boolean(state.value.category)
 );
+
+function chipClass(active) {
+  return cn(
+    'inline-flex h-9 items-center gap-2 rounded-md border px-3 text-xs font-medium outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/40',
+    active
+      ? 'border-transparent bg-secondary text-foreground'
+      : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground'
+  );
+}
 </script>
 
 <template>
@@ -71,16 +80,12 @@ const isFiltered = computed(
     <DialogContent>
       <DialogHeader>
         <DialogTitle>{{ t('filters.title') }}</DialogTitle>
-        <DialogDescription>
-          {{ t('filters.description') }}
-        </DialogDescription>
+        <DialogDescription>{{ t('filters.description') }}</DialogDescription>
       </DialogHeader>
 
       <div class="space-y-5">
-        <div v-if="!publicMode" class="space-y-2">
-          <p
-            class="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase"
-          >
+        <div v-if="!publicMode" class="space-y-2.5 lg:hidden">
+          <p class="text-[13px] font-medium text-muted-foreground">
             {{ t('filters.show') }}
           </p>
           <ToggleGroup
@@ -94,22 +99,20 @@ const isFiltered = computed(
               v-for="view in views"
               :key="view.id"
               :value="view.id"
-              class="flex-1"
+              class="h-9 flex-1 text-xs"
             >
               {{ view.label }}
             </ToggleGroupItem>
           </ToggleGroup>
         </div>
 
-        <div class="space-y-2">
-          <p
-            class="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase"
-          >
+        <div class="space-y-2.5">
+          <p class="text-[13px] font-medium text-muted-foreground">
             {{ t('sidebar.topics') }}
           </p>
           <div class="relative flex items-center">
             <Search
-              class="pointer-events-none absolute start-2.5 size-3.5 text-muted-foreground"
+              class="pointer-events-none absolute start-2.5 size-4 text-muted-foreground"
               aria-hidden="true"
             />
             <Input
@@ -117,23 +120,16 @@ const isFiltered = computed(
               type="search"
               :placeholder="t('sidebar.searchTopics')"
               :aria-label="t('sidebar.searchTopics')"
-              class="h-8 ps-8 text-sm"
+              class="h-9 ps-8 text-sm"
             />
           </div>
 
-          <ScrollArea class="max-h-52">
+          <ScrollArea class="max-h-56">
             <div class="flex flex-wrap gap-1.5 pe-2">
               <button
                 type="button"
                 :aria-pressed="!state.category"
-                :class="
-                  cn(
-                    'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40',
-                    !state.category
-                      ? 'border-primary bg-primary/12 text-primary'
-                      : 'border-border bg-card text-muted-foreground hover:border-ring/60 hover:text-foreground'
-                  )
-                "
+                :class="chipClass(!state.category)"
                 @click="setCategory(null)"
               >
                 <span class="size-1.5 rounded-full bg-primary" aria-hidden="true" />
@@ -146,38 +142,31 @@ const isFiltered = computed(
                 type="button"
                 :title="locale === 'fa' ? category.label : category.fa"
                 :aria-pressed="state.category === category.id"
-                :class="
-                  cn(
-                    'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40',
-                    state.category === category.id
-                      ? categoryActive(category.id)
-                      : 'border-border bg-card text-muted-foreground hover:border-ring/60 hover:text-foreground'
-                  )
-                "
+                :class="chipClass(state.category === category.id)"
                 @click="setCategory(category.id)"
               >
                 <span
                   :class="cn('size-1.5 rounded-full', categoryDot(category.id))"
                   aria-hidden="true"
                 />
-                {{ locale === 'fa' ? (category.fa || category.label) : category.label }}
-                <span class="tabular-nums opacity-60">{{ category.count }}</span>
+                {{ locale === 'fa' ? category.fa || category.label : category.label }}
+                <span class="text-muted-foreground tabular-nums">
+                  {{ format.number(category.count) }}
+                </span>
               </button>
             </div>
           </ScrollArea>
 
           <p
             v-if="!visibleCategories.length"
-            class="text-xs text-muted-foreground"
+            class="text-[13px] text-muted-foreground"
           >
             {{ t('sidebar.noTopicsMatch') }}
           </p>
         </div>
 
-        <div class="space-y-2">
-          <p
-            class="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase"
-          >
+        <div class="space-y-2.5">
+          <p class="text-[13px] font-medium text-muted-foreground">
             {{ t('filters.openIn') }}
           </p>
           <ToggleGroup
@@ -187,10 +176,10 @@ const isFiltered = computed(
             :aria-label="t('filters.openIn')"
             @update:model-value="(value) => value && setOpenMode(value)"
           >
-            <ToggleGroupItem value="internal" class="flex-1">
+            <ToggleGroupItem value="internal" class="h-9 flex-1 text-xs">
               {{ t('filters.readHere') }}
             </ToggleGroupItem>
-            <ToggleGroupItem value="external" class="flex-1">
+            <ToggleGroupItem value="external" class="h-9 flex-1 text-xs">
               {{ t('filters.originalSite') }}
             </ToggleGroupItem>
           </ToggleGroup>
@@ -199,7 +188,9 @@ const isFiltered = computed(
 
       <DialogFooter>
         <DialogClose as-child>
-          <Button variant="outline" class="w-full sm:w-auto">{{ t('action.done') }}</Button>
+          <Button variant="outline" class="w-full sm:w-auto">
+            {{ t('action.done') }}
+          </Button>
         </DialogClose>
       </DialogFooter>
     </DialogContent>

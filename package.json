@@ -19,6 +19,8 @@
     "db:backup": "powershell -File scripts/backup.ps1"
   },
   "dependencies": {
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "@fontsource-variable/vazirmatn": "^5.3.1",
     "@huggingface/transformers": "^4.3.2",
     "@lucide/vue": "^1.75.0",
     "@mozilla/readability": "^0.6.0",

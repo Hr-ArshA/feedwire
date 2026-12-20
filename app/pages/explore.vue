@@ -1,18 +1,13 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Check, Loader2, Plus, Search, Sparkles } from '@lucide/vue';
-import { Badge } from '@/components/ui/badge';
+import { Check, Loader2, Plus, Search } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { categoryActive } from '@/lib/categories.js';
+import { Skeleton } from '@/components/ui/skeleton';
 import { CATALOG_TAGS } from '@/lib/popular-feeds.js';
 import { hostOf } from '@/utils/format.js';
 import { cn } from '@/lib/utils';
-
-const { user } = useAuth();
-const config = useRuntimeConfig();
-const siteUrl = String(config.public.siteUrl || '').replace(/\/+$/, '');
 
 useSeoMeta({
   title: 'Explore feeds · Feedwire',
@@ -21,8 +16,12 @@ useSeoMeta({
   ogTitle: 'Explore feeds · Feedwire',
   ogDescription:
     'Hand-picked RSS feeds across technology, security, world news, science, design, gaming and Persian tech.',
-  ogUrl: `${siteUrl}/explore`,
 });
+
+const { user } = useAuth();
+const { t, format } = useI18n();
+const config = useRuntimeConfig();
+const siteUrl = String(config.public.siteUrl || '').replace(/\/+$/, '');
 
 useHead({
   title: 'Explore feeds · Feedwire',
@@ -80,10 +79,6 @@ function initials(title) {
     .toUpperCase();
 }
 
-function tileClass(feedTag) {
-  return categoryActive(String(feedTag ?? '').toLowerCase());
-}
-
 async function add(feed) {
   if (!signedIn.value) {
     await navigateTo('/login');
@@ -100,91 +95,81 @@ async function add(feed) {
     feed.subscribers = (feed.subscribers ?? 0) + 1;
     notify(
       result?.reused
-        ? `${feed.title} was already indexed — added to your reader`
-        : `Added ${feed.title}`
+        ? t('explore.notifyReused', { title: feed.title })
+        : t('explore.notifyAdded', { title: feed.title })
     );
   } catch (requestError) {
     notify(
-      requestError?.data?.error ?? requestError?.message ?? 'Could not add that feed',
+      requestError?.data?.error ??
+        requestError?.message ??
+        t('explore.notifyFailed'),
       'error'
     );
   } finally {
     adding.value = null;
   }
 }
+
+function chipClass(active) {
+  return cn(
+    'inline-flex h-9 shrink-0 items-center rounded-md border px-3 text-xs font-medium outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/40',
+    active
+      ? 'border-transparent bg-secondary text-foreground'
+      : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground'
+  );
+}
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1180px] px-4 py-6 pb-24 sm:px-6 sm:py-8 lg:pb-8">
-    <header class="mb-5">
-      <p
-        class="mb-2 inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-[11.5px] font-semibold text-muted-foreground"
-      >
-        <Sparkles class="size-3 text-primary" />
-        Curated by Feedwire
-      </p>
-      <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">Explore feeds</h1>
-      <p class="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-        New and different corners of the web — add any of them to your reader in
-        one tap. Feeds are shared, so a feed someone already follows never gets
-        downloaded or vectorised twice.
+  <div class="mx-auto max-w-[1200px] px-4 py-8 pb-24 sm:px-6 lg:pb-8">
+    <header class="mb-6 border-b pb-6">
+      <h1 class="font-display text-3xl leading-tight font-medium sm:text-4xl">
+        {{ t('explore.title') }}
+      </h1>
+      <p class="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+        {{ t('explore.description') }}
       </p>
     </header>
 
     <div class="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-center">
       <div class="relative flex min-w-0 flex-1 items-center">
         <Search
-          class="pointer-events-none absolute start-3 size-3.5 text-muted-foreground"
+          class="pointer-events-none absolute start-3 size-4 text-muted-foreground"
           aria-hidden="true"
         />
         <Input
           ref="searchInput"
           v-model="query"
           type="search"
-          placeholder="Search feeds, topics or sites"
-          aria-label="Search feeds"
+          :placeholder="t('explore.searchPlaceholder')"
+          :aria-label="t('explore.searchAria')"
           class="ps-9"
         />
       </div>
-      <Button
-        v-if="!signedIn"
-        as-child
-        class="shrink-0"
-      >
-        <NuxtLink to="/login">Sign in to add feeds</NuxtLink>
+      <Button v-if="!signedIn" as-child class="shrink-0">
+        <NuxtLink to="/login">{{ t('explore.signInToAdd') }}</NuxtLink>
       </Button>
     </div>
 
-    <ScrollArea orientation="horizontal" class="mb-5 w-full">
-      <div class="flex w-max items-center gap-2 pb-2">
+    <ScrollArea orientation="horizontal" class="mb-6 w-full">
+      <div
+        class="flex w-max items-center gap-1.5 pb-2"
+        :aria-label="t('explore.tagsAria')"
+      >
         <button
           type="button"
           :aria-pressed="!tag"
-          :class="
-            cn(
-              'inline-flex shrink-0 items-center rounded-full border px-3 py-1 text-xs font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40',
-              !tag
-                ? 'border-primary bg-primary/12 text-primary'
-                : 'border-border bg-card text-muted-foreground hover:border-ring/60 hover:text-foreground'
-            )
-          "
+          :class="chipClass(!tag)"
           @click="tag = null"
         >
-          All feeds
+          {{ t('explore.allFeeds') }}
         </button>
         <button
           v-for="entry in CATALOG_TAGS"
           :key="entry"
           type="button"
           :aria-pressed="tag === entry"
-          :class="
-            cn(
-              'inline-flex shrink-0 items-center rounded-full border px-3 py-1 text-xs font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40',
-              tag === entry
-                ? categoryActive(entry.toLowerCase())
-                : 'border-border bg-card text-muted-foreground hover:border-ring/60 hover:text-foreground'
-            )
-          "
+          :class="chipClass(tag === entry)"
           @click="tag = tag === entry ? null : entry"
         >
           {{ entry }}
@@ -192,82 +177,68 @@ async function add(feed) {
       </div>
     </ScrollArea>
 
-    <div v-if="pending" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-      <div
-        v-for="index in 8"
-        :key="index"
-        class="h-56 animate-pulse rounded-xl border bg-card"
-      />
+    <div
+      v-if="pending"
+      class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+    >
+      <Skeleton v-for="index in 8" :key="index" class="h-52 rounded-xl" />
     </div>
 
     <p
       v-else-if="error"
       class="rounded-xl border bg-card px-4 py-6 text-center text-sm text-muted-foreground"
     >
-      Could not load the catalog.
+      {{ t('explore.loadError') }}
       <Button variant="link" size="sm" class="px-1" @click="refresh()">
-        Try again
+        {{ t('action.tryAgain') }}
       </Button>
     </p>
 
     <template v-else>
-      <div
-        class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
-      >
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <article
           v-for="feed in visibleFeeds"
           :key="feed.url"
-          class="flex flex-col overflow-hidden rounded-xl border bg-card"
+          class="flex flex-col rounded-xl border bg-card p-4"
         >
-          <div
-            :class="
-              cn(
-                'flex aspect-[16/9] items-center justify-center border-b',
-                tileClass(feed.tag)
-              )"
-          >
-            <span class="text-2xl font-bold tracking-tight opacity-80">
+          <div class="flex items-start justify-between gap-3 border-b pb-3">
+            <span class="font-display text-2xl leading-none font-medium">
               {{ initials(feed.title) }}
             </span>
+            <span class="text-xs text-muted-foreground">{{ feed.tag }}</span>
           </div>
 
-          <div class="flex flex-1 flex-col p-3">
-            <div class="flex items-start gap-2">
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-semibold">{{ feed.title }}</p>
-                <p class="truncate text-[11px] text-muted-foreground">
-                  {{ hostOf(feed.url) }}
-                </p>
-              </div>
-              <Badge variant="secondary" class="shrink-0 text-[10px]">
-                {{ feed.tag }}
-              </Badge>
-            </div>
-
-            <p class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+          <div class="mt-3">
+            <h2 class="text-[15px] leading-snug font-medium">{{ feed.title }}</h2>
+            <p class="mt-0.5 truncate text-xs text-muted-foreground">
+              {{ hostOf(feed.url) }}
+            </p>
+            <p class="mt-2 line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">
               {{ feed.description }}
             </p>
+          </div>
 
-            <div class="mt-auto flex items-center justify-between gap-2 pt-3">
-              <span class="text-[11px] text-muted-foreground tabular-nums">
-                {{ feed.subscribers }}
-                {{ feed.subscribers === 1 ? 'reader' : 'readers' }}
-              </span>
-              <Button
-                size="sm"
-                :variant="feed.subscribed ? 'secondary' : 'default'"
-                :disabled="feed.subscribed || adding === feed.url"
-                :aria-label="feed.subscribed ? `${feed.title} added` : `Add ${feed.title}`"
-                @click="add(feed)"
-              >
-                <Loader2 v-if="adding === feed.url" class="animate-spin" />
-                <Check v-else-if="feed.subscribed" />
-                <Plus v-else />
-                <span class="hidden sm:inline">
-                  {{ feed.subscribed ? 'Added' : 'Add' }}
-                </span>
-              </Button>
-            </div>
+          <div class="mt-auto flex items-center justify-between gap-2 pt-4">
+            <span class="text-xs text-muted-foreground tabular-nums">
+              {{ format.number(feed.subscribers) }}
+              {{ t(feed.subscribers === 1 ? 'explore.reader' : 'explore.readers') }}
+            </span>
+            <Button
+              size="sm"
+              :variant="feed.subscribed ? 'secondary' : 'default'"
+              :disabled="feed.subscribed || adding === feed.url"
+              :aria-label="
+                feed.subscribed
+                  ? t('explore.addedAria', { title: feed.title })
+                  : t('explore.addAria', { title: feed.title })
+              "
+              @click="add(feed)"
+            >
+              <Loader2 v-if="adding === feed.url" class="animate-spin" />
+              <Check v-else-if="feed.subscribed" />
+              <Plus v-else />
+              {{ feed.subscribed ? t('explore.added') : t('action.add') }}
+            </Button>
           </div>
         </article>
       </div>
@@ -276,24 +247,26 @@ async function add(feed) {
         v-if="!visibleFeeds.length"
         class="rounded-xl border bg-card px-4 py-8 text-center text-sm text-muted-foreground"
       >
-        No feeds match your search.
+        {{ t('explore.noMatches') }}
       </p>
 
       <section
         v-if="data?.popular?.length"
         class="mt-8 rounded-xl border bg-card"
       >
-        <div class="border-b px-4 py-3">
-          <h2 class="text-sm font-semibold">Popular on this server</h2>
-          <p class="mt-0.5 text-xs text-muted-foreground">
-            What other readers here are already following.
+        <div class="border-b px-4 py-3.5">
+          <h2 class="font-display text-lg leading-snug font-medium">
+            {{ t('explore.popular') }}
+          </h2>
+          <p class="mt-0.5 text-[13px] text-muted-foreground">
+            {{ t('explore.popularHint') }}
           </p>
         </div>
         <ul class="divide-y">
           <li
             v-for="feed in data.popular"
             :key="feed.url"
-            class="flex items-center gap-3 px-4 py-2.5"
+            class="flex items-center gap-3 px-4 py-3"
           >
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm font-medium">
@@ -304,8 +277,8 @@ async function add(feed) {
               </p>
             </div>
             <span class="shrink-0 text-xs text-muted-foreground tabular-nums">
-              {{ feed.subscribers }}
-              {{ feed.subscribers === 1 ? 'reader' : 'readers' }}
+              {{ format.number(feed.subscribers) }}
+              {{ t(feed.subscribers === 1 ? 'explore.reader' : 'explore.readers') }}
             </span>
             <Button
               size="sm"
@@ -315,34 +288,14 @@ async function add(feed) {
             >
               <Check v-if="feed.subscribed" />
               <Plus v-else />
-              <span class="hidden sm:inline">
-                {{ feed.subscribed ? 'Added' : 'Add' }}
-              </span>
+              {{ feed.subscribed ? t('explore.added') : t('action.add') }}
             </Button>
           </li>
         </ul>
       </section>
     </template>
 
-    <Transition
-      enter-active-class="transition duration-200 ease-out"
-      enter-from-class="translate-y-2 opacity-0"
-      leave-active-class="transition duration-150 ease-in"
-      leave-to-class="translate-y-2 opacity-0"
-    >
-      <div
-        v-if="notice"
-        :class="
-          cn(
-            'fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-lg border bg-popover px-4 py-2 text-sm shadow-lg lg:bottom-6',
-            notice.type === 'error' && 'border-destructive/50 text-destructive'
-          )
-        "
-      >
-        {{ notice.message }}
-      </div>
-    </Transition>
-
+    <AppToast :message="notice?.message" :type="notice?.type" />
     <MobileNav active="explore" @search="focusSearch" />
   </div>
 </template>

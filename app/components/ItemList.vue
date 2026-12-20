@@ -14,11 +14,8 @@ const props = defineProps({
   readonly: { type: Boolean, default: false },
   categories: { type: Array, default: () => [] },
   selectedId: { type: [Number, String], default: null },
-  emptyTitle: { type: String, default: 'Nothing here yet' },
-  emptyText: {
-    type: String,
-    default: 'Refresh your feeds or add a new one to get started.',
-  },
+  emptyTitle: { type: String, default: '' },
+  emptyText: { type: String, default: '' },
 });
 
 defineEmits([
@@ -36,7 +33,7 @@ defineEmits([
   <section>
     <div
       v-if="props.error"
-      class="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+      class="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
     >
       {{ props.error }}
     </div>
@@ -48,9 +45,9 @@ defineEmits([
       <div
         v-for="n in 6"
         :key="n"
-        class="flex items-start gap-3 border-b px-4 py-3.5 last:border-b-0"
+        class="flex items-start gap-3 border-b px-4 py-3 last:border-b-0"
       >
-        <Skeleton v-if="!props.readonly" class="mt-2 size-[7px] rounded-full" />
+        <Skeleton v-if="!props.readonly" class="mt-1.5 h-4 w-0.5 rounded-full" />
         <div class="flex-1 space-y-2">
           <Skeleton class="h-4 w-3/5" />
           <Skeleton class="h-3 w-4/5" />
@@ -61,11 +58,15 @@ defineEmits([
 
     <div
       v-else-if="!props.items.length"
-      class="flex flex-col items-center gap-1.5 rounded-xl border border-dashed px-6 py-16 text-center"
+      class="flex flex-col items-center gap-2 rounded-xl border border-dashed px-6 py-16 text-center"
     >
-      <Inbox class="mb-1.5 size-7 text-muted-foreground" />
-      <h3 class="text-base font-semibold">{{ props.emptyTitle }}</h3>
-      <p class="text-sm text-muted-foreground">{{ props.emptyText }}</p>
+      <Inbox class="size-6 text-muted-foreground" aria-hidden="true" />
+      <h3 class="text-base font-medium">
+        {{ props.emptyTitle || t('reader.nothingHere') }}
+      </h3>
+      <p class="max-w-sm text-sm leading-relaxed text-muted-foreground">
+        {{ props.emptyText || t('reader.emptyText') }}
+      </p>
     </div>
 
     <div v-else class="overflow-hidden rounded-xl border bg-card">

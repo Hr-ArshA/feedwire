@@ -1,5 +1,17 @@
 # Design rules — Feedwire frontend
 
+## Direction
+
+Feedwire is a bilingual, self-hosted reading wire. The product is editorial,
+fast, exact and a little warm: a newsroom desk rather than a SaaS dashboard.
+Surfaces use a low-saturation warm neutral ramp (paper in light, ink at night)
+and the ember accent appears only as the signal: primary action, active mark,
+unread tick and one key figure. Category hues are gone; topics are quiet text
+and neutral dots. Each screen has one rich moment made from the product itself
+(the story list as a front page, the reading column as a broadsheet). The
+signature detail is the **wire tick**: a small 8×2px ember rule at the start of
+active navigation/section labels and unread stories.
+
 These rules are binding for every UI change in this repository. Read them before
 touching anything under `app/`.
 
@@ -33,10 +45,14 @@ Do not introduce any other UI or styling approach. Concretely, never add:
    Tailwind imports (`@import 'tailwindcss'`), the `@custom-variant` /
    `@theme inline` mappings, the `:root` and `.dark` design tokens, and the
    minimal `@layer base` resets that Tailwind itself expects.
-3. `app/lib/categories.js` — maps category ids to token-based utility strings,
+3. `app/lib/categories.js` — maps category ids to neutral utility strings,
    so components stay free of colour literals.
 4. `app/lib/appearance.js` — maps accent ids to token-based swatch classes and
    lists the theme / font / size options.
+
+The self-hosted variable fonts are `@fontsource-variable/vazirmatn` (interface
+and Persian reading) and `@fontsource-variable/newsreader` (Latin display and
+brand only). No external font CDNs; CSP stays self-only.
 
 ### Tokens
 
@@ -47,10 +63,22 @@ Every colour, radius and shadow comes from the CSS variables in `:root` /
 `text-muted-foreground`, `border-border`, `text-[var(--star)]`, …) — never a
 raw hex/rgb value in a component.
 
-## Rule 2 — Never leave this template
+## Rule 2 — Stay inside the design system
 
-Layout, spacing scale, radii, typography and the orange (`--primary`) accent are
-fixed. New UI is expressed by composing existing primitives and tokens:
+Layout, spacing, radii, typography and the ember accent are defined by the
+direction above and the tokens in `main.css`. New UI is expressed by composing
+primitives and tokens:
+
+- One tinted neutral ramp for surfaces, three text roles (primary, secondary,
+  muted) and one accent with contrast-safe `--primary-foreground` in both
+  themes. Semantic `star` uses the accent; no `--cat-*` palette.
+- 4px spacing rhythm, sentence case, weights 400/500 (600 rarely), type sizes
+  from the scale, captions never below 12px, no uppercase tracked labels, no
+  negative tracking on small text and zero letter spacing in Persian.
+- Radii: controls 8–10, cards 12–16, panels 14–20; nested inner radius = outer
+  minus padding. Counts are quiet tabular text, not glowing pills.
+- One easing curve `cubic-bezier(0.22,1,0.36,1)`; transition named properties
+  only, never `transition-all`; no looping decoration or colored shadows.
 
 - Adding a control → add the shadcn-vue primitive under `app/components/ui/`
   first, style it with tokens, then use it.
@@ -114,11 +142,13 @@ Adding a feed is an **action**, not a form that lives on the page:
   `sm:` it is a floating `+` button (`mode="fab"`), fixed bottom-right, sitting
   above the mobile bottom navigation.
 - The mobile bottom navigation (`Reader` / `Explore` / `Search` / `Offline` /
-  `Settings`, plus `Admin` for operators) is the only fixed chrome on small
-  screens. It lives in `MobileNav.vue` and is shared by the reader, explore,
-  offline library and settings pages so navigation never disappears. It uses
-  `pb-[env(safe-area-inset-bottom)]`, and page content reserves space for it
-  (`pb-24 lg:pb-6`). Labels stay short enough for six items at 360 px.
+  `Settings`) is the only fixed chrome on small screens. Operators reach
+  `Admin` from Settings or the header, never as a sixth cramped item. It lives
+  in `MobileNav.vue` and is shared by the reader, explore, offline library and
+  settings pages so navigation never disappears. It uses
+  `pb-[env(safe-area-inset-bottom)]`, labels at least 12px, active state from
+  surface plus the wire tick, and page content reserves space for it
+  (`pb-24 lg:pb-6`).
 - Topics are a **filter**, never a strip pinned to the page. `FiltersDialog.vue`
   holds the searchable topic chips (wrapping, inside a `ScrollArea`) on every
   viewport, and the public landing page reuses the same dialog with
@@ -132,13 +162,14 @@ Adding a feed is an **action**, not a form that lives on the page:
 
 ## Rule 6 — Reader chrome and settings
 
-- The desktop sidebar is its **own** scroll container
-  (`lg:sticky … lg:max-h-[calc(100dvh-104px)] lg:overflow-y-auto`); the main
-  column scrolls independently. Never let the whole page scroll as one column
-  on desktop.
-- Header navigation is `Home` / `Offline` / `Settings`, plus `Admin` for
-  operators. There is no "My reader" entry: the logo and `Home` already land
-  signed-in readers in `/reader`.
+- The desktop sidebar is its **own** scroll container (`lg:sticky lg:top-20
+  lg:max-h-[calc(100dvh-96px)] lg:overflow-y-auto`); it never nests fixed-height
+  scroll areas inside itself. The main column scrolls independently. Never let
+  the whole page scroll as one column on desktop.
+- Header navigation is `Home` / `Explore` / `Offline` / `Settings`, plus
+  `Admin` for operators, with active state and `aria-current`. There is no
+  "My reader" entry: the logo and `Home` already land signed-in readers in
+  `/reader`.
 - The desktop sidebar carries a compact **Feeds** list: a search input plus one
   row per subscription with its unread counter (`state.feeds[].unread_count`,
   `bg-primary` pill). Selecting a row calls `setView('feed', id)`; the first row
@@ -149,11 +180,11 @@ Adding a feed is an **action**, not a form that lives on the page:
 - `FeedPicker.vue` is the small-screen feed switcher only. It lives in the
   reader toolbar behind `lg:hidden` and must never be rendered inside the
   desktop sidebar, where the Feeds list already does the job.
-- Both sidebar lists — Feeds and Topics — have a fixed height and scroll
-  internally (`ScrollArea class="h-[15rem]"` and `ScrollArea class="h-[13rem]"`): a long feed
-  list never grows the sidebar or pushes the Topics list off screen. Topics are
-  a fixed set of ten ids (`server/utils/embeddings.js` plus `other`); capping
-  the height keeps the sidebar the same shape however many feeds a reader adds.
+- Both sidebar lists — Feeds and Topics — are ordinary groups inside the
+  sidebar's single scroll container. Topics are a fixed set of ten ids
+  (`server/utils/embeddings.js` plus `other`); no nested fixed-height scroll
+  boxes. Desktop sidebar starts with the quiet view group (All / Unread /
+  Favorites / Read later).
 - Filters (All / Unread / Favorites, Read here / Original site) live in
   `FiltersDialog.vue`, a shadcn dialog shaped like the add-feed dialog. The
   Filters button sits **above** the Add feed button.
@@ -245,8 +276,8 @@ Adding a feed is an **action**, not a form that lives on the page:
   every subscriber, so the button is disabled for `is_public` feeds.
 - Whole-table sweeps (`Reset & re-index everything`, `Flush Redis cache`)
   confirm first, because both degrade search until they finish.
-- `MobileNav.vue` renders an extra `Admin` item only for operators, and
-  `AppHeader.vue` / `/settings` link to the dashboard only for them.
+- `MobileNav.vue` stays five items; operators reach the dashboard from
+  `AppHeader.vue` and `/settings`, never from a sixth mobile nav item.
 
 ## Rule 9 — Explore, discovery and account recovery
 
@@ -345,8 +376,10 @@ Adding a feed is an **action**, not a form that lives on the page:
   dictionaries; the locale is a `fw-locale` cookie and `app.vue` sets
   `<html lang dir>` from it. Persian flips the document to RTL and switches the
   body font. Article translation is separate and untouched by this.
-  - Every new user-facing string goes through `t('key')`; add the key to both
-    dictionaries. Never hard-code English in a component.
+  - Every user-facing string in public, reader, settings and admin screens goes
+    through `t('key')`; add the key to both dictionaries. Never hard-code
+    English in a component. Numbers, relative times and dates follow the
+    locale (`Intl` with Persian digits in `fa`).
 - **Accessibility.** Toasts are `role="status" aria-live="polite"`; dialogs use
   the reka-ui focus trap; `main.css` honours `prefers-reduced-motion`.
 - **PWA.** `manifest.webmanifest` declares a `share_target` to `/share`, which

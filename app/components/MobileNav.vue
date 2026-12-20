@@ -6,7 +6,6 @@ import {
   Layers,
   Search,
   Settings,
-  ShieldCheck,
 } from '@lucide/vue';
 import { cn } from '@/lib/utils';
 
@@ -17,8 +16,7 @@ const props = defineProps({
 const emit = defineEmits(['search']);
 
 const { user } = useAuth();
-const { t } = useI18n();
-const isAdmin = computed(() => user.value?.role === 'admin');
+const { t, format } = useI18n();
 
 const { state, loadFeeds } = useReader();
 const unread = computed(() => state.value.stats?.unread ?? 0);
@@ -27,7 +25,6 @@ onMounted(() => {
   if (user.value && !state.value.stats?.total) loadFeeds().catch(() => {});
 });
 
-// Badging API: show the unread count on the installed app icon.
 watch(
   unread,
   (value) => {
@@ -40,9 +37,9 @@ watch(
 
 function itemClass(isActive) {
   return cn(
-    'flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-md py-2 text-[10.5px] font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40',
+    'relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-xs leading-none outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/40',
     isActive
-      ? 'text-primary'
+      ? "text-foreground before:absolute before:top-0 before:h-0.5 before:w-4 before:bg-primary before:content-['']"
       : 'text-muted-foreground hover:text-foreground'
   );
 }
@@ -50,27 +47,31 @@ function itemClass(isActive) {
 
 <template>
   <nav
-    class="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] print:hidden lg:hidden"
+    class="fixed inset-x-0 bottom-0 z-30 border-t bg-background pb-[env(safe-area-inset-bottom)] print:hidden lg:hidden"
     :aria-label="t('nav.mobile')"
   >
-    <div class="mx-auto flex max-w-md items-stretch justify-around px-1">
+    <div class="mx-auto grid max-w-lg grid-cols-5 px-1">
       <NuxtLink
         to="/reader"
         :class="itemClass(props.active === 'reader')"
-        class="relative"
+        :aria-current="props.active === 'reader' ? 'page' : undefined"
       >
-        <Layers class="size-5" />
-        {{ t('nav.reader') }}
+        <Layers class="size-[18px]" aria-hidden="true" />
+        <span>{{ t('nav.reader') }}</span>
         <span
           v-if="unread"
-          class="absolute end-1.5 top-0.5 rounded-full bg-primary px-1 text-[9px] font-bold leading-4 text-primary-foreground tabular-nums"
+          class="absolute end-1.5 top-1.5 text-xs leading-none font-medium text-primary tabular-nums"
         >
-          {{ unread > 99 ? '99+' : unread }}
+          {{ unread > 99 ? format.number(99) + '+' : format.number(unread) }}
         </span>
       </NuxtLink>
-      <NuxtLink to="/explore" :class="itemClass(props.active === 'explore')">
-        <Compass class="size-5" />
-        {{ t('nav.explore') }}
+      <NuxtLink
+        to="/explore"
+        :class="itemClass(props.active === 'explore')"
+        :aria-current="props.active === 'explore' ? 'page' : undefined"
+      >
+        <Compass class="size-[18px]" aria-hidden="true" />
+        <span>{{ t('nav.explore') }}</span>
       </NuxtLink>
       <button
         type="button"
@@ -78,24 +79,24 @@ function itemClass(isActive) {
         :aria-label="t('nav.search')"
         @click="emit('search')"
       >
-        <Search class="size-5" />
-        {{ t('nav.search') }}
+        <Search class="size-[18px]" aria-hidden="true" />
+        <span>{{ t('nav.search') }}</span>
       </button>
-      <NuxtLink to="/saved" :class="itemClass(props.active === 'offline')">
-        <HardDriveDownload class="size-5" />
-        {{ t('nav.offline') }}
-      </NuxtLink>
-      <NuxtLink to="/settings" :class="itemClass(props.active === 'settings')">
-        <Settings class="size-5" />
-        {{ t('nav.settings') }}
+      <NuxtLink
+        to="/saved"
+        :class="itemClass(props.active === 'offline')"
+        :aria-current="props.active === 'offline' ? 'page' : undefined"
+      >
+        <HardDriveDownload class="size-[18px]" aria-hidden="true" />
+        <span>{{ t('nav.offline') }}</span>
       </NuxtLink>
       <NuxtLink
-        v-if="isAdmin"
-        to="/admin"
-        :class="itemClass(props.active === 'admin')"
+        to="/settings"
+        :class="itemClass(props.active === 'settings')"
+        :aria-current="props.active === 'settings' ? 'page' : undefined"
       >
-        <ShieldCheck class="size-5" />
-        {{ t('nav.admin') }}
+        <Settings class="size-[18px]" aria-hidden="true" />
+        <span>{{ t('nav.settings') }}</span>
       </NuxtLink>
     </div>
   </nav>

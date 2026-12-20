@@ -15,16 +15,16 @@ export default defineEventHandler(async (event) => {
   const minutes = Number(body?.fetchIntervalMinutes);
 
   const hasNotify = typeof body?.notify === 'boolean';
-  if (hasNotify) {
-    await setSubscriptionNotify(user.id, id, body.notify);
-  }
-
   if (body?.fetchIntervalMinutes !== undefined && !INTERVALS.has(minutes)) {
     throw createError({
       statusCode: 400,
       statusMessage: 'Unsupported refresh interval',
       data: { error: 'Unsupported refresh interval' },
     });
+  }
+
+  if (hasNotify) {
+    await setSubscriptionNotify(user.id, id, body.notify);
   }
 
   if (body?.fetchIntervalMinutes !== undefined) {

@@ -25,8 +25,7 @@ export function externalizeImages(html) {
         if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
           return match;
         }
-        return parsed
-          .toString()
+        return decoded
           .replace(/&/g, '&amp;')
           .replace(/"/g, '&quot;')
           .replace(/'/g, '&#39;')
